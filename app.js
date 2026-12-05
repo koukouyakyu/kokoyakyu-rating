@@ -626,6 +626,24 @@
     return rows;
   }
 
+  /* ===== rev49: ランキングの分布ドット ===== */
+  let ratingPlotIntroDone=false;
+  function ratingPlotScale(rows){
+    let lo=PUBLIC_RATING_MIN,hi=PUBLIC_RATING_MIN+50;
+    for(const r of rows){const v=Number(r.rating);if(!Number.isFinite(v))continue;if(v<lo)lo=v;if(v>hi)hi=v;}
+    return {min:Math.floor(lo/50)*50,max:Math.ceil(hi/50)*50};
+  }
+  function ratingPlotHtml(rating,plot){
+    const v=Number(rating);if(!Number.isFinite(v)||!plot)return '';
+    const x=Math.min(100,Math.max(0,(v-plot.min)/(plot.max-plot.min)*100));
+    return `<span class="rating-plot" aria-hidden="true"><i style="left:${x.toFixed(2)}%"></i></span>`;
+  }
+  function syncRatingPlotHead(plot){
+    const lo=document.getElementById('ratingPlotMin'),hi=document.getElementById('ratingPlotMax');
+    if(lo)lo.textContent=String(plot.min);if(hi)hi.textContent=String(plot.max);
+    // 初回表示のときだけ、ドットが目盛りの左端から位置へ動く
+    if(!ratingPlotIntroDone&&els.rankingBody.querySelector('.rating-plot')){ratingPlotIntroDone=true;els.rankingBody.classList.add('plot-intro');setTimeout(()=>els.rankingBody.classList.remove('plot-intro'),1400);}
+  }
   function renderRanking(){
     syncRankingDateInput(false);
     const q=normalizeSearchText(els.searchInput.value);
@@ -637,11 +655,12 @@
     const selectedPrefs=state.selectedRankingPrefs;
     const rankScope=source.filter(s=>!selectedPrefs.size||selectedPrefs.has(canonicalPref(s.pref))).map((s,i)=>({...s,displayRank:selectedPrefs.size?i+1:(s.snapshotRank??(isAdmin()?s.allRank:s.publicRank))}));
     const allRows=rankScope.filter(s=>schoolMatchesSearch(s,q)&&(minRating===null||!Number.isFinite(minRating)||s.rating>=minRating)&&(maxRating===null||!Number.isFinite(maxRating)||s.rating<=maxRating));
+    const plot=ratingPlotScale(rankScope);
     const total=allRows.length,pageSize=[20,50,100].includes(Number(state.rankingPageSize))?Number(state.rankingPageSize):20;
     const totalPages=Math.max(1,Math.ceil(total/pageSize));
     state.rankingPage=Math.min(Math.max(1,Number(state.rankingPage)||1),totalPages);
     const start=(state.rankingPage-1)*pageSize,rows=allRows.slice(start,start+pageSize);
-    els.rankingBody.innerHTML=rows.length?rows.map(s=>`<tr class="js-ranking-school"><td>${s.displayRank}</td><td class="ranking-school-cell">${rankingSchoolNameHtml(s)}${s.isJoint?' <span class="joint-badge">合同</span>':''}<span class="ranking-pref-sub">${escapeHtml(s.pref)}</span></td><td class="col-pref">${escapeHtml(s.pref)}</td><td class="rating-cell">${formatRating(s.rating)}</td><td class="${deltaClass(s.lastDelta)}">${formatDelta(s.lastDelta)}</td><td class="ranking-form">${s.form.split('').map(r=>`<span class="match-result-${r}">${r}</span>`).join(' ')||'—'}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">該当する学校がありません。</td></tr>';
+    els.rankingBody.innerHTML=rows.length?rows.map(s=>`<tr class="js-ranking-school${Number(s.displayRank)<=3?' is-top':''}"><td>${s.displayRank}</td><td class="ranking-school-cell">${rankingSchoolNameHtml(s)}${s.isJoint?' <span class="joint-badge">合同</span>':''}<span class="ranking-pref-sub">${escapeHtml(s.pref)}</span></td><td class="col-pref">${escapeHtml(s.pref)}</td><td class="rating-cell">${formatRating(s.rating)}</td><td class="col-plot">${ratingPlotHtml(s.rating,plot)}</td><td class="${deltaClass(s.lastDelta)}">${formatDelta(s.lastDelta)}</td><td class="ranking-form">${s.form.split('').map(r=>`<span class="match-result-${r}">${r}</span>`).join(' ')||'—'}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">該当する学校がありません。</td></tr>';
     if(els.rankingPageSize)els.rankingPageSize.value=String(pageSize);
     if(els.rankingPrev)els.rankingPrev.disabled=state.rankingPage<=1;
     if(els.rankingNext)els.rankingNext.disabled=state.rankingPage>=totalPages||total===0;
@@ -653,6 +672,7 @@
     els.rankingFootnote.textContent=isAdmin()?`${dateLabel}の管理者ランキング（${prefLabel}）：該当 ${total}チーム。Rating範囲 ${rangeLabel}。`:`${dateLabel}のランキング（${prefLabel}）：該当 ${total}チーム。Rating範囲 ${rangeLabel}（その時点でRating ${PUBLIC_RATING_MIN}以上を公開）。`;
     els.rankingBody.querySelectorAll('.js-ranking-school').forEach((r,i)=>r.onclick=e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigateToSchool(rows[i].key);});
     updateRankingFilterToggle();
+    syncRatingPlotHead(plot);
   }
   function renderRankingPageNumbers(totalPages,total){
     if(!els.rankingPageNumbers)return;
