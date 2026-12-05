@@ -2502,3 +2502,44 @@ img, svg, canvas { max-width: 100%; }
     word-break: break-word;
   }
 }
+
+/* ===== rev48: ランキングの学校リンク / スマホ表示の改善 ===== */
+.ranking-filter-toggle { display: none; }
+.ranking-pref-sub { display: none; }
+.js-ranking-school { cursor: pointer; }
+.school-link { color: inherit; text-decoration: none; }
+.school-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.school-link:focus-visible {
+  outline: 3px solid rgba(29, 107, 69, 0.35);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+  /* 絞り込みは「絞り込み」ボタンで開閉。検索欄とボタンだけ常に表示 */
+  #ranking .controls { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  #ranking .controls #searchInput { flex: 1 1 0; width: auto; min-width: 0; }
+  #ranking .ranking-filter-toggle { display: inline-flex; flex: 0 0 auto; padding: 0 14px; white-space: nowrap; }
+  #ranking .ranking-filter-toggle.has-active { border-color: var(--accent); color: var(--accent); font-weight: 800; }
+  #ranking .controls:not(.filters-open) > :not(#searchInput):not(.ranking-filter-toggle) { display: none !important; }
+  #ranking .controls.filters-open > :not(#searchInput):not(.ranking-filter-toggle) { flex: 1 1 100%; }
+  #ranking .section-head { margin-bottom: 16px; }
+
+  /* 集計カードは2×2でコンパクトに */
+  #ranking .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  #ranking .summary-strip > div { padding: 10px 12px; border-radius: 12px; }
+  #ranking .summary-strip span { font-size: 0.72rem; }
+  #ranking .summary-strip strong { margin-top: 2px; font-size: 1.05rem; }
+
+  /* 表：都道府県列は学校名の下へ移し、Ratingまで1画面に収める */
+  #ranking .table-card table { min-width: 0; }
+  #ranking .col-pref { display: none; }
+  #ranking .ranking-pref-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 0.74rem; font-weight: 600; }
+  #ranking th, #ranking td { padding: 10px 6px; }
+  #ranking th:first-child, #ranking td:first-child { padding-left: 12px; white-space: nowrap; }
+  #ranking th:last-child, #ranking td:last-child { padding-right: 12px; }
+  #ranking th { white-space: normal; font-size: 0.72rem; line-height: 1.3; }
+  #ranking td.ranking-school-cell { white-space: normal; overflow-wrap: anywhere; }
+  #ranking td.ranking-form { font-size: 0; }
+  #ranking td.ranking-form span { font-size: 0.8rem; font-weight: 800; margin-right: 2px; }
+}

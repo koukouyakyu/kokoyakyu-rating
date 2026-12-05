@@ -20,7 +20,7 @@
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="高校野球レーティング | 全国ランキング" />
   <meta name="twitter:description" content="全国の高校野球公式戦結果から独自算出したRatingとランキングを公開。" />
-  <link rel="stylesheet" href="styles.css?v=20260915-47" />
+  <link rel="stylesheet" href="styles.css?v=20261205-48" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -94,6 +94,7 @@
         </div>
         <div class="controls">
           <input id="searchInput" type="search" placeholder="学校名・都道府県・地域名で検索" aria-label="学校検索" />
+          <button id="rankingFilterToggle" class="btn secondary ranking-filter-toggle" type="button" aria-expanded="false">絞り込み</button>
           <details id="rankingPrefChooser" class="ranking-pref-chooser">
             <summary><span>都道府県</span><strong id="rankingPrefSummary">全国</strong></summary>
             <div class="ranking-pref-popover">
@@ -140,7 +141,7 @@
             <tr>
               <th>順位</th>
               <th>学校</th>
-              <th>都道府県</th>
+              <th class="col-pref">都道府県</th>
               <th>Rating</th>
               <th>前回比</th>
               <th>直近5試合</th>
@@ -866,7 +867,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20260915-46"></script>
+  <script src="app.js?v=20261205-48"></script>
   <script src="league.js?v=20260915-46"></script>
 </body>
 </html>
