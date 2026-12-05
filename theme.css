@@ -1,0 +1,366 @@
+/*
+  高校野球レーティング テーマ（rev49：ミニマル・データ誌風）
+  styles.css の後に読み込み、見た目だけを上書きします。
+  元のデザインに戻すときは、index.html の theme.css の行を消すだけです。
+
+  色は甲子園から：
+    白線 #F6F7F4 … 背景（石灰の白線の、少し冷たい白）
+    蔦墨 #1E2A23 … 文字（ツタの暗い緑を帯びた墨色）
+    灰   #69736C … 補足の文字
+    罫   #D8DDD7 … 細い罫線
+    蔦   #2C6248 … アクセント・上昇
+    黒土 #9A3B2B … 下降
+*/
+
+:root {
+  --paper: #F6F7F4;
+  --ink: #1E2A23;
+  --muted: #69736C;
+  --line: #D8DDD7;
+  --ivy: #2C6248;
+  --soil: #9A3B2B;
+
+  --bg: var(--paper);
+  --surface: #FFFFFF;
+  --surface-soft: transparent;
+  --accent: var(--ivy);
+  --accent-dark: #1F4834;
+  --danger: var(--soil);
+  --shadow: none;
+  --radius: 3px;
+
+  /* 欧文と数字は桁のそろう Source Serif 4 / IBM Plex Sans、和文は明朝・ゴシックへ */
+  --serif: "Source Serif 4", "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif;
+  --sans: "IBM Plex Sans", "Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.75;
+}
+
+::selection { background: rgba(44, 98, 72, 0.18); }
+
+:focus-visible { outline: 2px solid var(--ivy); outline-offset: 2px; }
+
+/* ---------- 見出しと文字 ---------- */
+h1, h2, h3, h4 { font-family: var(--serif); font-weight: 700; letter-spacing: 0.02em; }
+h2 { font-size: clamp(1.55rem, 2.8vw, 2.1rem); line-height: 1.35; }
+h3 { line-height: 1.45; }
+.eyebrow { display: none; }
+.muted, .footnote { color: var(--muted); }
+.footnote { font-size: 0.8rem; }
+
+/* 数字は桁をそろえる */
+.rating-cell, .summary-strip strong, .rating-big strong, .stats-row strong,
+.pref-metrics strong, .metric-row strong, .delta-positive, .delta-negative,
+.ranking-page-status, #rankingBody td:first-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- ヘッダー ---------- */
+.site-header {
+  background: rgba(246, 247, 244, 0.94);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-family: var(--serif);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+.nav a { color: var(--muted); font-weight: 500; }
+.nav a:hover { color: var(--ink); }
+
+/* ---------- 冒頭 ---------- */
+.hero, .hero-compact {
+  padding: 64px 0 44px;
+  background: none;
+}
+.hero-grid { align-items: end; gap: 64px; }
+.hero-intro {
+  max-width: 25em;
+  font-family: var(--serif);
+  font-size: clamp(1.3rem, 2.3vw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.65;
+  letter-spacing: 0.03em;
+}
+.hero-note { max-width: 36em; color: var(--muted); font-size: 0.95rem; }
+
+.hero-card {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 14px 0 0;
+  background: none;
+}
+.metric-label { color: var(--muted); font-size: 0.78rem; font-weight: 500; }
+.formula-mini { margin: 4px 0 14px; font-family: var(--serif); font-size: 1.2rem; font-weight: 600; }
+.metric-row { padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.88rem; }
+.metric-row span { color: var(--muted); }
+.metric-row strong { font-weight: 700; }
+
+.notice, .public-notice {
+  margin-top: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0;
+  background: none;
+  font-size: 0.82rem;
+}
+
+/* ---------- ボタンと入力欄 ---------- */
+.btn { border-radius: 3px; font-weight: 700; transition: background-color .15s, border-color .15s, color .15s; }
+.btn:hover { transform: none; }
+.btn.primary { background: var(--ink); color: var(--paper); }
+.btn.primary:hover { background: var(--ivy); }
+.btn.secondary { border-color: #BFC6BF; background: transparent; color: var(--ink); }
+.btn.secondary:hover { border-color: var(--ink); }
+
+input, select, textarea {
+  border: 1px solid #C9CFC8;
+  border-radius: 3px;
+  background: #FFFFFF;
+  color: var(--ink);
+}
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid rgba(44, 98, 72, 0.25);
+  outline-offset: 0;
+  border-color: var(--ivy);
+}
+
+/* ---------- セクション：見出しの上に太罫 ---------- */
+.section { padding: 64px 0; }
+.section-alt { background: none; }
+.section-head {
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  border-top: 2px solid var(--ink);
+  padding-top: 16px;
+}
+.section-copy { color: var(--muted); }
+.section-head h2 { white-space: nowrap; }
+#ranking .section-head { flex-direction: column; align-items: stretch; gap: 16px; }
+
+/* ---------- 全国ランキング ---------- */
+.summary-strip {
+  gap: 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.summary-strip > div {
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px 18px 14px;
+  background: none;
+}
+.summary-strip > div:first-child { border-left: 0; padding-left: 0; }
+.summary-strip span { font-size: 0.76rem; }
+.summary-strip strong { font-family: var(--serif); font-size: 1.45rem; font-weight: 700; }
+
+.table-card {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+th {
+  border-bottom: 1px solid var(--ink);
+  background: none;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+td { border-bottom: 1px solid var(--line); }
+tbody tr:hover td { background: rgba(44, 98, 72, 0.045); }
+
+#ranking th, #ranking td { padding: 11px 14px; }
+#ranking th:first-child, #ranking td:first-child { padding-left: 0; }
+#rankingBody td:first-child { width: 3.2em; color: var(--muted); font-family: var(--serif); font-size: 1.02rem; }
+#rankingBody .rating-cell { font-size: 1.02rem; font-weight: 700; }
+#rankingBody .delta-positive, #rankingBody .delta-negative { font-size: 0.88rem; font-weight: 500; }
+#rankingBody .ranking-form span { font-weight: 700; letter-spacing: 0.04em; }
+/* 勝ちは墨色、負けだけ色を付けて目立たせる */
+.match-result-W { color: var(--ink); }
+.match-result-L { color: var(--soil); }
+.match-result-D { color: var(--muted); }
+
+.ranking-pref-chooser > summary { border-color: #C9CFC8; border-radius: 3px; background: #FFFFFF; }
+.ranking-pref-chooser > summary strong { color: var(--ink); }
+
+/* 上位3校：順位とRatingを大きく */
+#rankingBody tr.is-top td { padding-top: 15px; padding-bottom: 15px; }
+#rankingBody tr.is-top td:first-child { color: var(--ink); font-size: 1.5rem; font-weight: 700; }
+#rankingBody tr.is-top .rating-cell { font-family: var(--serif); font-size: 1.3rem; }
+#rankingBody tr.is-top .school-link strong { font-size: 1.06rem; }
+
+.school-link:hover strong { text-decoration-thickness: 1px; }
+
+/* 分布ドット：表示中の学校のRating範囲の中での位置 */
+.col-plot { width: 180px; }
+.plot-scale { display: flex; justify-content: space-between; width: 160px; font-variant-numeric: tabular-nums; }
+.rating-plot { position: relative; display: block; width: 160px; height: 14px; }
+.rating-plot::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  border-top: 1px solid var(--line);
+}
+.rating-plot i {
+  position: absolute;
+  top: 50%;
+  width: 7px; height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+tr.is-top .rating-plot i { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--ivy); }
+.plot-intro .rating-plot i { animation: plot-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.plot-intro tr:nth-child(n+2) .rating-plot i { animation-delay: 30ms; }
+.plot-intro tr:nth-child(n+6) .rating-plot i { animation-delay: 60ms; }
+.plot-intro tr:nth-child(n+11) .rating-plot i { animation-delay: 90ms; }
+@keyframes plot-in { from { left: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .plot-intro .rating-plot i { animation: none; }
+}
+
+/* ページ送り */
+.ranking-page-number {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.ranking-page-number:hover { color: var(--ink); }
+.ranking-page-number.active { border-bottom-color: var(--ink); background: none; color: var(--ink); font-weight: 700; }
+.ranking-page-status { font-weight: 500; }
+
+/* ---------- 都道府県の強さ ---------- */
+.pref-grid { gap: 28px 32px; }
+.pref-card {
+  border: 0;
+  border-top: 1px solid var(--ink);
+  border-radius: 0;
+  padding: 12px 0 0;
+  background: none;
+  box-shadow: none;
+}
+.pref-card h3 { font-size: 1.12rem; }
+.pref-card h3 span { font-family: var(--sans); font-weight: 500; }
+.pref-metrics { gap: 0; }
+.pref-metrics div { border-radius: 0; padding: 8px 0; border-bottom: 1px solid var(--line); background: none; }
+.pref-metrics strong { font-weight: 700; }
+.pref-metrics .metric-active { outline: 0; background: none; }
+.pref-metrics .metric-active strong, .pref-metrics .metric-active span { color: var(--ivy); }
+
+/* ---------- 学校詳細 ---------- */
+.school-layout { gap: 40px; }
+.profile-card, .matches-card {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.tag {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.profile-top h3 { font-size: 2rem; }
+.rating-big strong { font-family: var(--serif); font-size: 3.2rem; font-weight: 700; letter-spacing: 0; }
+.stats-row { border: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); border-radius: 0; }
+.stats-row > div { padding: 10px 14px 12px 0; border-right: 0; }
+.stats-row strong { font-family: var(--serif); font-size: 1.2rem; }
+.history-wrap { border-top: 0; }
+#schoolForm { white-space: nowrap; font-family: var(--sans); font-size: 1rem; letter-spacing: 0.04em; }
+
+.range-buttons { gap: 2px; }
+.range-btn {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 4px 8px;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.range-btn.active { border-bottom-color: var(--ink); background: none; color: var(--ink); font-weight: 700; }
+
+.chart-line { stroke: var(--ivy); stroke-width: 2; }
+
+/* ---------- シミュレーター・計算方法 ---------- */
+.sim-card, .method-card {
+  border: 0;
+  border-top: 1px solid var(--ink);
+  border-radius: 0;
+  padding: 14px 0 0;
+  background: none;
+  box-shadow: none;
+}
+.method-grid { gap: 32px 40px; }
+.sim-result > div { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0 0; background: none; }
+.sim-result strong { font-family: var(--serif); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.formula {
+  border-radius: 0;
+  border-left: 2px solid var(--ivy);
+  padding: 6px 0 6px 14px;
+  background: none;
+  font-family: var(--serif);
+  font-weight: 600;
+}
+
+/* ---------- 浮かぶ部品（検索候補・選択肢）は白地のまま ---------- */
+.school-search-results, .ranking-pref-popover {
+  border-radius: 3px;
+  box-shadow: 0 8px 24px rgba(30, 42, 35, 0.12);
+}
+
+footer { background: none; }
+
+/* ---------- スマホ ---------- */
+@media (max-width: 900px) {
+  .hero-grid { gap: 32px; }
+  .summary-strip > div:nth-child(3) { border-left: 0; padding-left: 0; }
+}
+
+@media (max-width: 640px) {
+  .hero, .hero-compact { padding: 32px 0 28px; }
+  /* 計算設定は「計算方法」にもあるので、スマホではランキングを先に見せる */
+  .hero-card { display: none; }
+  .section { padding: 44px 0; }
+
+  #ranking .summary-strip { gap: 0; }
+  #ranking .summary-strip > div {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 8px 0 10px;
+  }
+  #ranking .summary-strip > div:nth-child(even) { border-left: 1px solid var(--line); padding-left: 12px; }
+  #ranking .summary-strip > div:nth-child(-n+2) { border-top: 0; }
+  #ranking .summary-strip strong { font-size: 1.15rem; }
+
+  #ranking .col-plot { display: none; }
+  #ranking th, #ranking td { padding: 10px 6px; }
+  #ranking th:first-child, #ranking td:first-child { padding-left: 0; }
+  #ranking th:last-child, #ranking td:last-child { padding-right: 0; }
+  #rankingBody td:first-child { width: auto; font-size: 0.95rem; }
+  #rankingBody tr.is-top td:first-child { font-size: 1.2rem; }
+  #rankingBody tr.is-top .rating-cell { font-size: 1.1rem; }
+
+  .pref-grid { gap: 22px; }
+  .profile-top h3 { font-size: 1.6rem; }
+  .rating-big strong { font-size: 2.5rem; }
+}

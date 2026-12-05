@@ -9,7 +9,7 @@
     content="全国の高校野球公式戦結果をもとに独自算出したRating、全国ランキング、学校別戦績、順位推移を公開する非公式データ分析サイトです。"
   />
   <meta name="robots" content="index,follow,max-image-preview:large" />
-  <meta name="theme-color" content="#1d6b45" />
+  <meta name="theme-color" content="#F6F7F4" />
   <link rel="canonical" href="https://koukouyakyu.github.io/kokoyakyu-rating/" />
   <meta property="og:locale" content="ja_JP" />
   <meta property="og:type" content="website" />
@@ -20,7 +20,11 @@
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="高校野球レーティング | 全国ランキング" />
   <meta name="twitter:description" content="全国の高校野球公式戦結果から独自算出したRatingとランキングを公開。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" />
   <link rel="stylesheet" href="styles.css?v=20261205-48" />
+  <link rel="stylesheet" href="theme.css?v=20261205-49" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -55,8 +59,7 @@
         <div class="hero-intro-block">
           <h1 class="sr-only">高校野球レーティング</h1>
           <p class="hero-intro">
-            全国の高校野球公式戦の結果をもとに学校ごとのRatingを独自算出し、
-            全国ランキング・学校別戦績・順位推移を公開しています。
+            全国の高校野球公式戦の結果をもとに学校ごとのRatingを独自算出し、全国ランキング・学校別戦績・順位推移を公開しています。
           </p>
           <p class="hero-note">
             大会や地域をまたいだ試合結果を同じ基準で積み重ね、各校の現在のRatingを確認できます。
@@ -143,6 +146,7 @@
               <th>学校</th>
               <th class="col-pref">都道府県</th>
               <th>Rating</th>
+              <th class="col-plot"><span class="plot-scale" title="表示中の学校のRatingの範囲"><span id="ratingPlotMin">1500</span><span id="ratingPlotMax"></span></span></th>
               <th>前回比</th>
               <th>直近5試合</th>
             </tr>
@@ -867,7 +871,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20261205-48"></script>
+  <script src="app.js?v=20261205-49"></script>
   <script src="league.js?v=20260915-46"></script>
 </body>
 </html>
