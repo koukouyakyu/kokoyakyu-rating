@@ -1,0 +1,26 @@
+/* 学校別・都道府県別などの自動生成ページ用（build-static.mjs が作るページで使用） */
+.static-main { padding-top: 28px; padding-bottom: 40px; }
+.breadcrumb { font-size: .82rem; color: var(--muted); margin-bottom: 18px; }
+.breadcrumb a { color: var(--muted); }
+.static-hero { border-top: 2px solid var(--ink); padding-top: 18px; margin-bottom: 8px; }
+.static-hero h1 { font-family: var(--serif); font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.3; margin: 0 0 8px; }
+.static-pref { font-size: .55em; color: var(--muted); margin-left: .3em; font-weight: 600; }
+.static-stats { grid-template-columns: repeat(5, 1fr); }
+.static-section { margin-top: 34px; }
+.static-section h2 { font-family: var(--serif); font-size: 1.25rem; border-top: 1px solid var(--ink); padding-top: 12px; margin: 0 0 12px; }
+.static-table td, .static-table th { white-space: nowrap; }
+.static-table td.static-tournament, .static-table td.static-opp { white-space: normal; }
+.static-table td.static-tournament { color: var(--muted); font-size: .86em; min-width: 12em; }
+.static-sub { display: block; color: var(--muted); font-size: .78em; }
+.static-year { display: block; color: var(--muted); font-size: .72em; }
+.static-table tr.is-current td { background: #EEF1EC; font-weight: 700; }
+.static-table td.match-result-W, .static-table td.match-result-L, .static-table td.match-result-D { font-weight: 700; }
+.static-table .form-marks { letter-spacing: .12em; }
+.static-updated { margin-top: 40px; }
+.static-page .table-card { overflow-x: auto; }
+@media (max-width: 720px) {
+  .static-stats { grid-template-columns: repeat(2, 1fr); }
+  .static-stats > div:last-child { grid-column: span 2; }
+  .static-table th, .static-table td { padding: 9px 6px; font-size: .86rem; }
+  .static-table td.static-tournament { min-width: 9em; }
+}

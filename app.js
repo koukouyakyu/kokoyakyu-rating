@@ -351,7 +351,27 @@
   function average(v){return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;}
   function buildPrefStats(schools){const g=new Map();for(const s of schools){if(s.isJoint)continue;if(!g.has(s.pref))g.set(s.pref,[]);g.get(s.pref).push(s);}return [...g].map(([pref,items])=>{const d=[...items].sort((a,b)=>b.rating-a.rating||a.name.localeCompare(b.name,'ja')),values=d.map(x=>x.rating),n=Math.max(1,Math.ceil(d.length*.25));return{pref,count:items.length,topSchool:d[0]?.name||'—',topRating:d[0]?.rating??null,median:median(values),top5:average(values.slice(0,5)),top25:average(values.slice(0,n))};});}
 
+  // GitHub Actions が毎日作る data/matches.json を優先して使う（Supabaseの転送量を減らし、表示も速くするため）。
+  // 高速表示データと同じ時点のものだけ採用し、管理者ログイン中は常にSupabaseから最新を取得する。
+  async function fetchStaticMatches(){
+    if(state.session?.user||!state.cacheMeta?.built_at)return null;
+    try{
+      const want=Date.parse(state.cacheMeta.built_at),v=encodeURIComponent(state.cacheMeta.built_at);
+      const metaRes=await fetch(`data/matches-meta.json?v=${v}`,{cache:'no-cache'});
+      if(!metaRes.ok)return null;
+      const meta=await metaRes.json();
+      if(Date.parse(meta?.built_at)!==want)return null;
+      const res=await fetch(`data/matches.json?v=${v}`);
+      if(!res.ok)return null;
+      const json=await res.json();
+      if(Date.parse(json?.built_at)!==want||!Array.isArray(json.rows)||!Array.isArray(json.columns)||json.rows.length!==Number(json.match_count))return null;
+      const cols=json.columns;
+      return json.rows.map(r=>Object.fromEntries(cols.map((c,i)=>[c,r[i]])));
+    }catch(e){console.warn('静的な試合データを使えないため、Supabaseから読み込みます。',e);return null;}
+  }
   async function fetchAllMatches(){
+    const staticRows=await fetchStaticMatches();
+    if(staticRows)return staticRows;
     const columnsFor=(useTags)=>useTags
       ?'id,date,tournament,tournament_type,stage,team_a,pref_a,score_a,team_b,pref_b,score_b,k,source_url,created_at'
       :'id,date,tournament,stage,team_a,pref_a,score_a,team_b,pref_b,score_b,k,source_url,created_at';

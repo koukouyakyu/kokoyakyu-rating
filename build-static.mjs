@@ -1,0 +1,390 @@
+// 高校野球レーティング：静的ページ生成スクリプト
+// GitHub Actions から毎日実行され、_site/ に公開用ファイル一式を作ります。
+//   node build-static.mjs                 … Supabase から取得して生成
+//   node build-static.mjs --fixture f.json … 保存済みデータで生成（動作確認用）
+//
+// 生成するもの
+//   data/matches.json              … 学校詳細の「履歴を読み込む」用の全試合データ（matches-meta.json は照合用）
+//   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ
+//   prefectures/…/index.html       … 都道府県別の一覧
+//   senbatsu/index.html            … 地区別のレーティング上位校（センバツ選考前の参考）
+//   sitemap.xml
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const OUT = path.join(ROOT, '_site');
+const SITE = 'https://koukouyakyu.github.io/kokoyakyu-rating/';
+const PUBLIC_MIN = 1500;
+const PAGE = 1000;
+const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md']);
+
+const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
+// センバツの地区区分
+const SENBATSU_REGIONS = [
+  ['北海道', ['北海道']],
+  ['東北', ['青森','岩手','宮城','秋田','山形','福島']],
+  ['関東', ['茨城','栃木','群馬','埼玉','千葉','神奈川','山梨']],
+  ['東京', ['東京']],
+  ['北信越', ['新潟','富山','石川','福井','長野']],
+  ['東海', ['岐阜','静岡','愛知','三重']],
+  ['近畿', ['滋賀','京都','大阪','兵庫','奈良','和歌山']],
+  ['中国', ['鳥取','島根','岡山','広島','山口']],
+  ['四国', ['徳島','香川','愛媛','高知']],
+  ['九州', ['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄']],
+];
+const AUTUMN_TYPES = new Set(['autumn_qualifier', 'autumn_regional', 'meiji_jingu']);
+const MATCH_COLUMNS = ['id','date','tournament','tournament_type','stage','team_a','pref_a','score_a','team_b','pref_b','score_b','k','source_url','created_at'];
+
+// ---------- app.js と同じ名前の正規化 ----------
+const canonicalPref = p => { p = String(p ?? '').trim(); if (p === '東東京' || p === '西東京') return '東京'; if (p === '北北海道' || p === '南北海道') return '北海道'; return p; };
+const normalizeSearchText = v => String(v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+const lookupKey = (pref, name) => `${canonicalPref(String(pref ?? '').trim())}||${normalizeSearchText(name)}`;
+function normalizeJointName(name) {
+  const raw = String(name ?? '').trim().replace(/[／]/g, '/').replace(/[･・]/g, '・').replace(/\s+/g, ' ');
+  const parts = raw.split(/\s*(?:・|\/|＆|&|、|,|\+|・)\s*/).filter(Boolean);
+  if (parts.length < 2) return { name: raw, isJoint: false, members: [raw] };
+  const sorted = [...new Set(parts)].sort((a, b) => a.localeCompare(b, 'ja'));
+  return { name: sorted.join('・'), isJoint: true, members: sorted };
+}
+const schoolKey = (name, pref) => `${encodeURIComponent(canonicalPref(pref))}::${encodeURIComponent(normalizeJointName(name).name)}`;
+function buildNameResolver(masters, variants) {
+  const byId = new Map(), map = new Map();
+  for (const m of masters) {
+    byId.set(String(m.id), m);
+    const display = String(m.display_name || m.official_name || '').trim();
+    if (!display) continue;
+    for (const n of [m.display_name, m.official_name]) {
+      const k = lookupKey(m.prefecture, n);
+      if (n && !k.endsWith('||') && !map.has(k)) map.set(k, display);
+    }
+  }
+  for (const v of variants) {
+    const m = byId.get(String(v.school_id || ''));
+    const display = m ? String(m.display_name || m.official_name || '').trim() : '';
+    const alias = String(v.name || '').trim();
+    if (!alias || !display) continue;
+    const k = lookupKey(v.prefecture, alias);
+    if (!k.endsWith('||') && !map.has(k)) map.set(k, display);
+  }
+  const single = (name, pref) => map.get(lookupKey(pref, name)) || String(name ?? '').trim();
+  return (name, pref) => {
+    const raw = String(name ?? '').trim();
+    const direct = map.get(lookupKey(pref, raw));
+    if (direct) return direct;
+    const j = normalizeJointName(raw);
+    if (!j.isJoint) return j.name;
+    return [...new Set(j.members.map(p => single(p, pref)))].sort((a, b) => a.localeCompare(b, 'ja')).join('・');
+  };
+}
+function buildTournamentNamer(rows) {
+  const key = (y, n) => `${String(y ?? '').trim()}||${String(n ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ')}`;
+  const map = new Map();
+  for (const r of rows) {
+    const c = String(r.canonical_name ?? '').trim(); if (!r.year || !c) continue;
+    for (let i = 1; i <= 6; i++) if (r[`name_${i}`]) map.set(key(r.year, r[`name_${i}`]), c);
+  }
+  return (name, date) => map.get(key(String(date || '').slice(0, 4), name)) || String(name ?? '').trim();
+}
+
+// ---------- データ取得 ----------
+function readConfig() {
+  const src = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
+  const url = src.match(/supabaseUrl:\s*"([^"]+)"/)?.[1];
+  const key = src.match(/supabasePublishableKey:\s*\n?\s*"([^"]+)"/)?.[1];
+  if (!url || !key) throw new Error('config.js から Supabase の接続情報を読めませんでした');
+  return { url, key };
+}
+async function fetchAll(cfg, table, select, order) {
+  const rows = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const q = new URLSearchParams({ select, order, limit: String(PAGE), offset: String(offset) });
+    const res = await fetch(`${cfg.url}/rest/v1/${table}?${q}`, { headers: { apikey: cfg.key, Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${table} の取得に失敗 (${res.status}): ${(await res.text()).slice(0, 200)}`);
+    const page = await res.json(); rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return rows;
+}
+async function loadData(cfg) {
+  const [meta, ratings, matches, masters, variants, tAliases] = await Promise.all([
+    fetchAll(cfg, 'rating_cache_meta', '*', 'id.asc'),
+    fetchAll(cfg, 'rating_current', 'school_key,school_name,prefecture,rating,last_delta,wins,losses,draws,form,is_joint,all_rank,public_rank,pref_rank,first_game_date,last_game_date', 'all_rank.asc'),
+    fetchAll(cfg, 'matches', MATCH_COLUMNS.join(','), 'date.asc,created_at.asc,id.asc'),
+    fetchAll(cfg, 'school_name_master', 'id,prefecture,official_name,display_name', 'id.asc'),
+    fetchAll(cfg, 'school_name_variants', 'id,school_id,prefecture,name', 'id.asc'),
+    fetchAll(cfg, 'tournament_aliases', 'year,name_1,name_2,name_3,name_4,name_5,name_6,canonical_name', 'year.asc'),
+  ]);
+  return { meta: meta.find(m => Number(m.id) === 1) || meta[0] || null, ratings, matches, masters, variants, tAliases };
+}
+
+// ---------- HTML 部品 ----------
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmt = v => Number(v).toFixed(1);
+const fmtDelta = v => { const n = Number(v || 0); return Math.abs(n) < .05 ? '±0.0' : `${n > 0 ? '+' : ''}${n.toFixed(1)}`; };
+const MARK = { W: '○', L: '●', D: '△' };
+const marks = form => String(form || '').split('').map(r => `<span class="match-result-${r}">${MARK[r] || r}</span>`).join('') || '—';
+const schoolPath = s => `schools/${encodeURIComponent(s.pref)}/${encodeURIComponent(s.name)}/`;
+const prefPath = p => `prefectures/${encodeURIComponent(p)}/`;
+const appSchoolLink = s => `${SITE}#${new URLSearchParams({ school: s.name, pref: s.pref })}`;
+const jaDate = d => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y}年${m}月${dd}日` : '—'; };
+
+function page({ rel, title, description, canonical, body, updated }) {
+  return `<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}" />
+  <link rel="canonical" href="${esc(canonical)}" />
+  <meta name="theme-color" content="#F6F7F4" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="高校野球レーティング" />
+  <meta property="og:title" content="${esc(title)}" />
+  <meta property="og:description" content="${esc(description)}" />
+  <meta property="og:url" content="${esc(canonical)}" />
+  <meta property="og:image" content="${SITE}ogp.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="${SITE}ogp.png" />
+  <link rel="icon" href="${rel}favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="${rel}favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="${rel}apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="${rel}styles.css" />
+  <link rel="stylesheet" href="${rel}theme.css" />
+  <link rel="stylesheet" href="${rel}static-pages.css" />
+</head>
+<body class="static-page">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand-block"><a href="${rel}" class="brand">高校野球レーティング</a></div>
+      <nav class="nav" aria-label="メインナビゲーション">
+        <a href="${rel}#ranking">全国ランキング</a>
+        <a href="${rel}prefectures/">都道府県別</a>
+        <a href="${rel}senbatsu/">地区別上位校</a>
+        <a href="${rel}#method">計算方法</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap static-main">
+${body}
+    <p class="footnote static-updated">${esc(updated)}時点のデータです。本サイトは非公式のデータ分析サイトで、高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは試合結果から独自に計算したもので、公式な評価・順位ではありません。</p>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <div><strong>高校野球レーティング</strong><br /><span>非公式・独自算出の高校野球データ分析サイト</span></div>
+      <div class="footer-links"><a href="${rel}#method">計算方法</a><a href="${rel}#about">このサイトについて</a><span>© 2026</span></div>
+    </div>
+  </footer>
+</body>
+</html>
+`;
+}
+
+// ---------- 生成 ----------
+function buildSite(data, log = console.log) {
+  const files = new Map(); // 相対パス -> 内容
+  const { meta, ratings, matches, masters, variants, tAliases } = data;
+  const resolve = buildNameResolver(masters, variants);
+  const tName = buildTournamentNamer(tAliases);
+  const builtAt = meta?.built_at || null;
+  const latest = meta?.latest_match_date || matches.at(-1)?.date || '';
+  const updated = latest ? `${jaDate(latest)}の試合終了` : '最新';
+
+  // 1) 履歴読み込み用の全試合データ（app.js が built_at を照合して使う）
+  files.set('data/matches-meta.json', JSON.stringify({ built_at: builtAt, match_count: matches.length }));
+  files.set('data/matches.json', JSON.stringify({
+    built_at: builtAt, match_count: matches.length, generated_at: new Date().toISOString(),
+    columns: MATCH_COLUMNS, rows: matches.map(m => MATCH_COLUMNS.map(c => m[c] ?? null)),
+  }));
+
+  // 2) 学校ごとの試合一覧（app.js と同じく名前を正規化して学校キーにまとめる）
+  const schools = ratings.map(r => ({
+    key: r.school_key, name: String(r.school_name), pref: canonicalPref(r.prefecture), rating: Number(r.rating),
+    delta: Number(r.last_delta || 0), wins: Number(r.wins || 0), losses: Number(r.losses || 0), draws: Number(r.draws || 0),
+    form: String(r.form || ''), isJoint: Boolean(r.is_joint), allRank: r.all_rank, publicRank: r.public_rank, prefRank: r.pref_rank,
+    lastGame: r.last_game_date, games: [],
+  }));
+  const byKey = new Map(schools.map(s => [s.key, s]));
+  let unmatched = 0;
+  for (const m of matches) {
+    if (!m.date || !m.team_a || !m.team_b || !m.pref_a || !m.pref_b) continue;
+    const a = byKey.get(schoolKey(resolve(m.team_a, m.pref_a), m.pref_a));
+    const b = byKey.get(schoolKey(resolve(m.team_b, m.pref_b), m.pref_b));
+    if (!a || !b) { unmatched++; continue; }
+    const sa = Number(m.score_a), sb = Number(m.score_b);
+    const ra = sa > sb ? 'W' : sa < sb ? 'L' : 'D', rb = ra === 'W' ? 'L' : ra === 'L' ? 'W' : 'D';
+    const base = { date: m.date, tournament: tName(m.tournament, m.date), type: m.tournament_type, stage: m.stage || '', source: m.source_url || '' };
+    a.games.push({ ...base, result: ra, opp: b, scored: sa, allowed: sb });
+    b.games.push({ ...base, result: rb, opp: a, scored: sb, allowed: sa });
+  }
+  log(`学校 ${schools.length}校 / 試合 ${matches.length}件 / 学校を特定できなかった試合 ${unmatched}件`);
+
+  const isPublic = s => !s.isJoint && s.publicRank && s.rating >= PUBLIC_MIN;
+  const publicSchools = schools.filter(isPublic).sort((x, y) => x.publicRank - y.publicRank);
+  const byPref = new Map(PREFS.map(p => [p, []]));
+  for (const s of schools) if (!s.isJoint && byPref.has(s.pref)) byPref.get(s.pref).push(s);
+  for (const list of byPref.values()) list.sort((x, y) => y.rating - x.rating);
+  const oppLink = (s, rel) => isPublic(s) ? `<a href="${rel}${schoolPath(s)}">${esc(s.name)}</a>` : esc(s.name);
+  const urls = [{ loc: SITE, priority: '1.0' }];
+
+  // 3) 学校ページ
+  for (const s of publicSchools) {
+    const rel = '../../../';
+    const recent = s.games.slice(-15).reverse();
+    const prefList = byPref.get(s.pref).filter(isPublic);
+    const idx = prefList.indexOf(s);
+    const neighbors = prefList.slice(Math.max(0, idx - 3), idx + 4);
+    const record = `${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}`;
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › <a href="${rel}prefectures/">都道府県別</a> › <a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}</a> › ${esc(s.name)}</nav>
+    <section class="static-hero">
+      <p class="eyebrow">SCHOOL PROFILE</p>
+      <h1>${esc(s.name)}<span class="static-pref">（${esc(s.pref)}）</span></h1>
+      <p class="muted">2021年夏以降の公式戦 ${s.wins + s.losses + s.draws}試合　${record}</p>
+    </section>
+    <div class="stats-row static-stats">
+      <div><span>レーティング</span><strong>${fmt(s.rating)}</strong></div>
+      <div><span>全国順位</span><strong>${s.publicRank}位</strong></div>
+      <div><span>${esc(s.pref)}内順位</span><strong>${s.prefRank ? `${s.prefRank}位` : '—'}</strong></div>
+      <div><span>前試合比</span><strong class="${s.delta > .05 ? 'delta-positive' : s.delta < -.05 ? 'delta-negative' : ''}">${fmtDelta(s.delta)}</strong></div>
+      <div><span>直近5試合</span><strong class="form-marks">${marks(s.form)}</strong></div>
+    </div>
+    <p><a class="btn primary" href="${esc(appSchoolLink(s))}">レーティング推移と全試合を見る</a></p>
+    <section class="static-section">
+      <h2>最近の試合</h2>
+      <div class="table-card"><table class="static-table">
+        <thead><tr><th>日付</th><th>結果</th><th>対戦相手</th><th>スコア</th><th>大会</th></tr></thead>
+        <tbody>${recent.map(g => `<tr><td>${esc(g.date.slice(5).replace('-', '/'))}<span class="static-year">${esc(g.date.slice(0, 4))}</span></td><td class="match-result-${g.result}">${MARK[g.result]}</td><td class="static-opp">${oppLink(g.opp, rel)}<span class="static-sub">${esc(g.opp.pref)}</span></td><td>${g.scored} - ${g.allowed}</td><td class="static-tournament">${esc(g.tournament)} ${esc(g.stage)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">試合がありません</td></tr>'}</tbody>
+      </table></div>
+    </section>
+    <section class="static-section">
+      <h2>${esc(s.pref)}のレーティング順位（前後の学校）</h2>
+      <div class="table-card"><table class="static-table">
+        <thead><tr><th>県内順位</th><th>学校</th><th>レーティング</th><th>全国順位</th></tr></thead>
+        <tbody>${neighbors.map(n => `<tr${n === s ? ' class="is-current"' : ''}><td>${n.prefRank ?? '—'}</td><td>${n === s ? esc(n.name) : oppLink(n, rel)}</td><td>${fmt(n.rating)}</td><td>${n.publicRank}位</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p><a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}の全校を見る</a></p>
+    </section>`;
+    const title = `${s.name}（${s.pref}）の高校野球レーティング・全国順位 | 高校野球レーティング`;
+    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。最近の試合結果と${s.pref}内の順位を掲載。`;
+    files.set(`${schoolPath(s)}index.html`, page({ rel, title, description, canonical: SITE + schoolPath(s), body, updated }));
+    urls.push({ loc: SITE + schoolPath(s), priority: s.publicRank <= 200 ? '0.7' : '0.5' });
+  }
+
+  // 4) 都道府県ページ
+  for (const pref of PREFS) {
+    const rel = '../../';
+    const all = byPref.get(pref);
+    const pub = all.filter(isPublic);
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › <a href="${rel}prefectures/">都道府県別</a> › ${esc(pref)}</nav>
+    <section class="static-hero">
+      <p class="eyebrow">PREFECTURE</p>
+      <h1>${esc(pref)}の高校野球レーティング</h1>
+      <p class="muted">${esc(pref)}で2021年夏以降に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
+    </section>
+    <div class="table-card"><table class="static-table">
+      <thead><tr><th>県内順位</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>戦績</th><th>直近5試合</th></tr></thead>
+      <tbody>${pub.map(s => `<tr><td>${s.prefRank ?? '—'}</td><td><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a></td><td>${fmt(s.rating)}</td><td>${s.publicRank}位</td><td>${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}</td><td class="form-marks">${marks(s.form)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">掲載対象の学校がありません</td></tr>'}</tbody>
+    </table></div>
+    <p class="footnote">直近5試合：○勝ち・●負け・△引き分け（右端が最新）。${PUBLIC_MIN}未満の学校の試合結果は、<a href="${rel}#schools">トップページの「戦績を探す」</a>で見られます。</p>`;
+    const top = pub.slice(0, 3).map(s => s.name).join('、');
+    files.set(`${prefPath(pref)}index.html`, page({ rel, title: `${pref}の高校野球レーティング・強豪校ランキング | 高校野球レーティング`, description: `${pref}の高校野球チームをレーティング順に掲載。${top ? `上位は${top}。` : ''}全国順位・戦績・直近5試合の結果も確認できます。`, canonical: SITE + prefPath(pref), body, updated }));
+    urls.push({ loc: SITE + prefPath(pref), priority: '0.8' });
+  }
+
+  // 5) 都道府県一覧
+  {
+    const rel = '../';
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › 都道府県別</nav>
+    <section class="static-hero"><p class="eyebrow">PREFECTURES</p><h1>都道府県別の高校野球レーティング</h1><p class="muted">都道府県を選ぶと、その都道府県の学校をレーティング順に見られます。</p></section>
+    <div class="table-card"><table class="static-table">
+      <thead><tr><th>都道府県</th><th>県内1位</th><th>レーティング</th><th>掲載校数</th></tr></thead>
+      <tbody>${PREFS.map(p => { const pub = byPref.get(p).filter(isPublic); const t = pub[0]; return `<tr><td><a href="${rel}${prefPath(p)}">${esc(p)}</a></td><td>${t ? `<a href="${rel}${schoolPath(t)}">${esc(t.name)}</a>` : '—'}</td><td>${t ? fmt(t.rating) : '—'}</td><td>${pub.length}校</td></tr>`; }).join('')}</tbody>
+    </table></div>`;
+    files.set('prefectures/index.html', page({ rel, title: '都道府県別の高校野球レーティング | 高校野球レーティング', description: '47都道府県それぞれの高校野球チームを、公式戦の結果から算出したレーティング順に一覧で掲載。', canonical: SITE + 'prefectures/', body, updated }));
+    urls.push({ loc: SITE + 'prefectures/', priority: '0.8' });
+  }
+
+  // 6) 地区別上位校（センバツ選考前の参考）
+  {
+    const rel = '../';
+    const season = Math.max(0, ...matches.filter(m => AUTUMN_TYPES.has(m.tournament_type)).map(m => Number(String(m.date).slice(0, 4))));
+    const lastAutumn = s => [...s.games].reverse().find(g => AUTUMN_TYPES.has(g.type) && Number(String(g.date).slice(0, 4)) === season);
+    const shortT = t => String(t || '').replace(/^\d{4}年/, '').trim();
+    const sections = SENBATSU_REGIONS.map(([region, prefs]) => {
+      const list = publicSchools.filter(s => prefs.includes(s.pref) && lastAutumn(s)).sort((x, y) => y.rating - x.rating).slice(0, 10);
+      return `
+    <section class="static-section">
+      <h2>${esc(region)}地区</h2>
+      <div class="table-card"><table class="static-table">
+        <thead><tr><th>順</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>秋の最終戦</th></tr></thead>
+        <tbody>${list.map((s, i) => { const g = lastAutumn(s); return `<tr><td>${i + 1}</td><td><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a>（${esc(s.pref)}）</td><td>${fmt(s.rating)}</td><td>${s.publicRank}位</td><td>${esc(shortT(g.tournament))} ${esc(g.stage)} <span class="match-result-${g.result}">${MARK[g.result]}</span> ${esc(g.opp.name)} ${g.scored}-${g.allowed}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">該当校がありません</td></tr>'}</tbody>
+      </table></div>
+    </section>`;
+    }).join('');
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › 地区別上位校</nav>
+    <section class="static-hero">
+      <p class="eyebrow">SENBATSU REGIONS</p>
+      <h1>${season}年秋 地区別のレーティング上位校</h1>
+      <p class="muted">センバツ（${season + 1}年春）の地区区分ごとに、${season}年秋の公式戦に出場した学校をレーティングの高い順に並べました。「秋の最終戦」は、その学校の${season}年秋の最後の公式戦です。</p>
+      <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>
+    </section>${sections}`;
+    files.set('senbatsu/index.html', page({ rel, title: `${season}年秋 地区別の高校野球レーティング上位校（センバツ${season + 1}の参考） | 高校野球レーティング`, description: `センバツの地区区分（北海道・東北・関東・東京・北信越・東海・近畿・中国・四国・九州）ごとに、${season}年秋の公式戦に出場した学校をレーティング順に掲載。`, canonical: SITE + 'senbatsu/', body, updated }));
+    urls.push({ loc: SITE + 'senbatsu/', priority: '0.8' });
+  }
+
+  // 7) サイトマップ
+  const today = new Date().toISOString().slice(0, 10);
+  files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${esc(u.loc)}</loc><lastmod>${today}</lastmod><priority>${u.priority}</priority></url>`).join('\n')}\n</urlset>\n`);
+  log(`生成：学校ページ ${publicSchools.length} / 都道府県ページ ${PREFS.length} / サイトマップ ${urls.length}件`);
+  return { files, stats: { schools: schools.length, publicSchools: publicSchools.length, unmatched, matches: matches.length } };
+}
+
+// ---------- 実行 ----------
+function copySiteFiles(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if (EXCLUDE.has(e.name)) continue;
+    const s = path.join(src, e.name), d = path.join(dst, e.name);
+    if (e.isDirectory()) copySiteFiles(s, d); else fs.copyFileSync(s, d);
+  }
+}
+function writeFiles(files) {
+  for (const [rel, content] of files) {
+    const p = path.join(OUT, ...rel.split('/').map(seg => decodeURIComponent(seg)));
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, content);
+  }
+}
+
+async function main() {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  copySiteFiles(ROOT, OUT);
+  fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+  const fixtureIdx = process.argv.indexOf('--fixture');
+  let data;
+  try {
+    data = fixtureIdx > 0 ? JSON.parse(fs.readFileSync(process.argv[fixtureIdx + 1], 'utf8')) : await loadData(readConfig());
+  } catch (e) {
+    // 手動の更新（push）ではデータが取れなくてもサイト本体は公開する。定期実行では失敗させ、前回の公開内容を残す。
+    if (process.env.GITHUB_EVENT_NAME === 'push') { console.warn('データ取得に失敗したため、生成ページなしで公開します:', e.message); return; }
+    throw e;
+  }
+  if (!data.ratings?.length || !data.matches?.length) throw new Error('取得したデータが空です');
+  const { files } = buildSite(data);
+  writeFiles(files);
+}
+
+export { buildSite, buildNameResolver, schoolKey };
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  main().catch(e => { console.error(e); process.exit(1); });
+}
