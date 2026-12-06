@@ -180,7 +180,7 @@ ${body}
   <footer>
     <div class="wrap footer-inner">
       <div><strong>高校野球レーティング</strong><br /><span>非公式・独自算出の高校野球データ分析サイト</span></div>
-      <div class="footer-links"><a href="${rel}#method">計算方法</a><a href="${rel}#about">このサイトについて</a><span>© 2026</span></div>
+      <div class="footer-links"><a href="${rel}#method">計算方法</a><a href="${rel}#about">このサイトについて</a><a href="https://x.com/kokoyakyurating" target="_blank" rel="noopener">X（@kokoyakyurating）</a><span>© 2026</span></div>
     </div>
   </footer>
 </body>
