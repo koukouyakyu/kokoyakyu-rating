@@ -352,7 +352,7 @@
 
     async function fetchMode(useTags){
       const columns=columnsFor(useTags);
-      const first=await state.client.from('matches').select(columns,{count:'exact'}).order('date',{ascending:true}).order('created_at',{ascending:true}).range(0,PAGE_SIZE-1);
+      const first=await state.client.from('matches').select(columns,{count:'exact'}).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(0,PAGE_SIZE-1);
       if(first.error)throw first.error;
       const firstRows=first.data||[];
       const total=Number(first.count);
@@ -363,7 +363,7 @@
         const CONCURRENCY=4;
         for(let i=0;i<ranges.length;i+=CONCURRENCY){
           const batch=ranges.slice(i,i+CONCURRENCY);
-          const responses=await Promise.all(batch.map(([from,to])=>state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).range(from,to)));
+          const responses=await Promise.all(batch.map(([from,to])=>state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,to)));
           for(const response of responses){if(response.error)throw response.error;pages.push(...(response.data||[]));}
         }
         return [...firstRows,...pages];
@@ -371,7 +371,7 @@
       if(firstRows.length<PAGE_SIZE)return firstRows;
       let all=[...firstRows],from=PAGE_SIZE;
       while(true){
-        const response=await state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).range(from,from+PAGE_SIZE-1);
+        const response=await state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,from+PAGE_SIZE-1);
         if(response.error)throw response.error;
         const rows=response.data||[];all.push(...rows);if(rows.length<PAGE_SIZE)break;from+=PAGE_SIZE;
       }
@@ -435,6 +435,22 @@
       return false;
     }
   }
+  async function ensureNameDictionaries(){
+    if(!state.client)return;
+    if(!state.dictionaryPromise){
+      state.dictionaryPromise=(async()=>{
+        const tasks=[loadSchoolAliases()];
+        if(state.session?.user)tasks.push(loadTournamentAliases());
+        else tasks.push((async()=>{
+          const {data,error}=await state.client.from('tournament_aliases').select('id,year,name_1,name_2,name_3,name_4,name_5,name_6,canonical_name');
+          if(!error){state.tournamentAliases=data||[];rebuildTournamentAliasMap();}
+          else console.warn('tournament_aliases unavailable:',error.message);
+        })());
+        await Promise.all(tasks);
+      })().catch(e=>{console.warn('名称辞書の読み込みに失敗しました',e);state.dictionaryPromise=null;});
+    }
+    return state.dictionaryPromise;
+  }
   async function ensureFullMatches(reason='詳細データ', forceRefresh=false){
     // 管理画面からCSVをSupabaseへ直接インポートした後でも、
     // 再計算時は必ずDBの最新状態を取り直せるようにする。
@@ -450,7 +466,8 @@
     state.fullMatchesPromise=(async()=>{
       setDataStatus(`${reason}を読み込み中…`);
       try{
-        const matches=await fetchAllMatches();
+        // 学校名・大会名の辞書を読み込んでから計算する（管理者が作る高速表示データと同じ条件にそろえる）
+        const [matches]=await Promise.all([fetchAllMatches(),ensureNameDictionaries()]);
         state.matches=matches;state.missingTournamentTypeCount=matches.filter(m=>!m.tournament_type).length;
         const r=buildRatings(matches);state.schoolMap=r.map;state.schools=r.schools;state.ranking=r.publicSchools;state.prefs=buildPrefStats(r.schools);state.fullMatchesLoaded=true;state.cacheMode=false;state.ready=true;markMatchDataChanged();setDataStatus(`${matches.length.toLocaleString('ja-JP')}試合`);publishGlobalRatingSnapshot(r.schools);
         if(state.missingTournamentTypeCount)console.warn(`大会タグ未設定: ${state.missingTournamentTypeCount}試合。upgrade-tournament-tags.sql を実行してください。`);
@@ -1252,7 +1269,7 @@
   }
 
   async function restoreSession(){state.authMode=detectAuthModeFromUrl();const ae=getAuthErrorFromUrl();if(ae)showSetupNotice(`<strong>認証リンクを処理できませんでした。</strong> ${escapeHtml(ae)}`);state.client.auth.onAuthStateChange((event,session)=>{state.session=session;if(event==='PASSWORD_RECOVERY')state.authMode='recovery';else if(event==='SIGNED_IN'&&detectAuthModeFromUrl()==='invite')state.authMode='invite';renderAuth();if(state.ready)renderAll();});const {data,error}=await state.client.auth.getSession();if(!error){state.session=data.session;renderAuth();if(state.ready)renderAll();}}
-  function renderAuth(){const signed=Boolean(state.session?.user),needs=signed&&(state.authMode==='invite'||state.authMode==='recovery');els.loginPanel.classList.toggle('hidden',signed||needs);els.resetRequestPanel.classList.add('hidden');els.passwordSetupPanel.classList.toggle('hidden',!needs);els.adminPanel.classList.toggle('hidden',!signed||needs);if(needs){const inv=state.authMode==='invite';els.passwordSetupTitle.textContent=inv?'初回パスワードを設定':'新しいパスワードを設定';els.passwordSetupDescription.textContent=inv?'招待が確認されました。今後の管理者ログインに使うパスワードを設定してください。':'新しいパスワードを設定してください。';return;}if(signed){els.adminEmail.textContent=state.session.user.email||state.session.user.id;if(els.ratingCacheAdminStatus){if(state.cacheMeta){const built=state.cacheMeta.built_at?new Date(state.cacheMeta.built_at).toLocaleString('ja-JP'):'—';els.ratingCacheAdminStatus.textContent=`現在のキャッシュ：${Number(state.cacheMeta.match_count||0).toLocaleString('ja-JP')}試合 / 更新 ${built}${cacheIsStale()?'（試合DBとの差分あり・更新推奨）':''}`;}else els.ratingCacheAdminStatus.textContent='高速表示キャッシュはまだ作成されていません。SQL実行後、「全試合から再計算して更新」を押してください。';}syncSiteSettingsForm();applyPublicVisibility();renderAdminMatches();loadProposals();loadEditHistory();loadSchoolAliases();loadTournamentAliases();}else{state.tournamentAliases=[];state.tournamentAliasMap=new Map();resetSchoolAliasEditor(false);resetTournamentAliasEditor(false);applyPublicVisibility();}}
+  function renderAuth(){const signed=Boolean(state.session?.user),needs=signed&&(state.authMode==='invite'||state.authMode==='recovery');els.loginPanel.classList.toggle('hidden',signed||needs);els.resetRequestPanel.classList.add('hidden');els.passwordSetupPanel.classList.toggle('hidden',!needs);els.adminPanel.classList.toggle('hidden',!signed||needs);if(needs){const inv=state.authMode==='invite';els.passwordSetupTitle.textContent=inv?'初回パスワードを設定':'新しいパスワードを設定';els.passwordSetupDescription.textContent=inv?'招待が確認されました。今後の管理者ログインに使うパスワードを設定してください。':'新しいパスワードを設定してください。';return;}if(signed){els.adminEmail.textContent=state.session.user.email||state.session.user.id;if(els.ratingCacheAdminStatus){if(state.cacheMeta){const built=state.cacheMeta.built_at?new Date(state.cacheMeta.built_at).toLocaleString('ja-JP'):'—';els.ratingCacheAdminStatus.textContent=`現在のキャッシュ：${Number(state.cacheMeta.match_count||0).toLocaleString('ja-JP')}試合 / 更新 ${built}${cacheIsStale()?'（試合DBとの差分あり・更新推奨）':''}`;}else els.ratingCacheAdminStatus.textContent='高速表示キャッシュはまだ作成されていません。SQL実行後、「全試合から再計算して更新」を押してください。';}syncSiteSettingsForm();applyPublicVisibility();renderAdminMatches();loadProposals();loadEditHistory();loadSchoolAliases();loadTournamentAliases();}else{resetSchoolAliasEditor(false);resetTournamentAliasEditor(false);applyPublicVisibility();}}
   function setMessage(el,t,type=''){if(!el)return;el.textContent=t;el.className=`form-message${type?` ${type}`:''}`;}
   async function handleLogin(e){e.preventDefault();setMessage(els.loginMessage,'ログイン中…');const {error}=await state.client.auth.signInWithPassword({email:els.loginEmail.value.trim(),password:els.loginPassword.value});if(error)return setMessage(els.loginMessage,error.message,'error');state.authMode=null;clearAuthUrl();els.loginPassword.value='';setMessage(els.loginMessage,'');}
   function showResetRequest(){els.resetEmail.value=els.loginEmail.value.trim();els.loginPanel.classList.add('hidden');els.resetRequestPanel.classList.remove('hidden');}
@@ -1414,10 +1431,23 @@
     return {name:sorted.join('・'),officialName:null,masterId:null,matched:parts.some((x,i)=>x!==joint.members[i]),isJoint:true};
   }
   function findKnownAlias(name,pref){const key=schoolAliasLookupKey(pref,name);if(!key||key.endsWith('||'))return null;return state.schoolAliasMap.get(key)||null;}
+  // Supabaseは1回に最大1000行までしか返さないため、辞書は分割して全件取得する
+  async function fetchAllRows(table,columns,orderColumns){
+    const all=[];
+    for(let from=0;;from+=PAGE_SIZE){
+      let q=state.client.from(table).select(columns);
+      for(const c of orderColumns)q=q.order(c,{ascending:true});
+      const r=await q.range(from,from+PAGE_SIZE-1);
+      if(r.error)return {data:null,error:r.error};
+      const rows=r.data||[];all.push(...rows);
+      if(rows.length<PAGE_SIZE)break;
+    }
+    return {data:all,error:null};
+  }
   async function loadSchoolAliases(){
     if(!state.client)return;
-    const masterRes=await state.client.from('school_name_master').select('id,prefecture,official_name,display_name,created_at,updated_at').order('prefecture',{ascending:true}).order('display_name',{ascending:true});
-    const variantRes=await state.client.from('school_name_variants').select('id,school_id,prefecture,name,created_at,updated_at').order('prefecture',{ascending:true}).order('id',{ascending:true});
+    const masterRes=await fetchAllRows('school_name_master','id,prefecture,official_name,display_name,created_at,updated_at',['prefecture','display_name','id']);
+    const variantRes=await fetchAllRows('school_name_variants','id,school_id,prefecture,name,created_at,updated_at',['prefecture','id']);
     state.schoolMasterAvailable=!masterRes.error;state.schoolVariantAvailable=!variantRes.error;
     if(state.schoolMasterAvailable&&state.schoolVariantAvailable){
       state.schoolMasters=masterRes.data||[];

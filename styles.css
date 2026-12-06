@@ -1845,7 +1845,7 @@ footer {
   gap: 12px;
 }
 .school-merge-picker { min-width: 0; }
-.proposal-school-search-wrap { width: 100%; max-width: none; }
+.proposal-school-search-wrap { width: 100%; max-width: none; min-width: 0; }
 .proposal-school-search-wrap input { width: 100%; min-width: 0; }
 .proposal-school-selected {
   min-height: 38px;

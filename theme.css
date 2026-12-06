@@ -364,3 +364,8 @@ footer { background: none; }
   .profile-top h3 { font-size: 1.6rem; }
   .rating-big strong { font-size: 2.5rem; }
 }
+
+/* 学校詳細の「直近5試合」を横一列に表示する */
+.stats-row strong span { display: inline; font-size: inherit; color: inherit; }
+.stats-row strong .match-result-L { color: var(--soil); }
+.stats-row strong .match-result-D { color: var(--muted); }
