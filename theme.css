@@ -369,3 +369,16 @@ footer { background: none; }
 .stats-row strong span { display: inline; font-size: inherit; color: inherit; }
 .stats-row strong .match-result-L { color: var(--soil); }
 .stats-row strong .match-result-D { color: var(--muted); }
+
+/* 直近5試合（○●△） */
+.form-marks { letter-spacing: .12em; white-space: nowrap; font-family: var(--sans); }
+.form-marks .match-result-W { color: var(--ink); }
+.form-marks .match-result-L { color: var(--soil); }
+.form-marks .match-result-D { color: var(--muted); }
+
+/* 運営者向け画面は #admin で開いたときだけ表示 */
+.operator-hidden { display: none !important; }
+
+/* シミュレーターの大会選択 */
+.sim-grid select { width: 100%; }
+

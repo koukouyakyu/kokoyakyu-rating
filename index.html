@@ -6,7 +6,7 @@
   <title>高校野球レーティング | 全国ランキング</title>
   <meta
     name="description"
-    content="全国の高校野球公式戦結果をもとに独自算出したRating、全国ランキング、学校別戦績、順位推移を公開する非公式データ分析サイトです。"
+    content="全国の高校野球公式戦の結果から学校ごとのレーティングを独自に算出し、全国ランキング・学校別の戦績・順位推移を公開する非公式のデータ分析サイトです。"
   />
   <meta name="robots" content="index,follow,max-image-preview:large" />
   <meta name="theme-color" content="#F6F7F4" />
@@ -15,23 +15,31 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="高校野球レーティング" />
   <meta property="og:title" content="高校野球レーティング | 全国ランキング" />
-  <meta property="og:description" content="全国の高校野球公式戦結果から独自算出したRating、全国ランキング、学校別戦績、順位推移を公開。" />
+  <meta property="og:description" content="全国の高校野球公式戦の結果から独自に算出した学校別レーティング、全国ランキング、戦績、順位推移を公開。" />
   <meta property="og:url" content="https://koukouyakyu.github.io/kokoyakyu-rating/" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="https://koukouyakyu.github.io/kokoyakyu-rating/ogp.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="高校野球レーティング：全国の公式戦結果から算出した学校別レーティング" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="高校野球レーティング | 全国ランキング" />
-  <meta name="twitter:description" content="全国の高校野球公式戦結果から独自算出したRatingとランキングを公開。" />
+  <meta name="twitter:description" content="全国の高校野球公式戦の結果から独自に算出した学校別レーティングと全国ランキングを公開。" />
+  <meta name="twitter:image" content="https://koukouyakyu.github.io/kokoyakyu-rating/ogp.png" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=20261207-50" />
-  <link rel="stylesheet" href="theme.css?v=20261207-50" />
+  <link rel="stylesheet" href="styles.css?v=20261207-51" />
+  <link rel="stylesheet" href="theme.css?v=20261207-51" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "高校野球レーティング",
     "url": "https://koukouyakyu.github.io/kokoyakyu-rating/",
-    "description": "全国の高校野球公式戦結果をもとに独自算出したRatingとランキングを公開する非公式データ分析サイト"
+    "description": "全国の高校野球公式戦の結果から独自に算出した学校別レーティングと全国ランキングを公開する非公式のデータ分析サイト"
   }
   </script>
 </head>
@@ -59,32 +67,31 @@
         <div class="hero-intro-block">
           <h1 class="sr-only">高校野球レーティング</h1>
           <p class="hero-intro">
-            全国の高校野球公式戦の結果をもとに学校ごとのRatingを独自算出し、全国ランキング・学校別戦績・順位推移を公開しています。
+            全国の高校野球公式戦の結果をもとに学校ごとのレーティングを独自に算出し、全国ランキング・学校別の戦績・順位推移を公開しています。
           </p>
           <p class="hero-note">
-            大会や地域をまたいだ試合結果を同じ基準で積み重ね、各校の現在のRatingを確認できます。
+            大会や地域をまたいだ試合結果を同じ基準で積み重ね、各校の現在の実力の目安を数値で確認できます。
           </p>
           <div class="hero-actions">
             <a class="btn primary" href="#ranking">全国ランキングを見る</a>
-            <a class="btn secondary" href="#method">Ratingの計算方法</a>
+            <a class="btn secondary" href="#method">計算方法を見る</a>
           </div>
         </div>
 
         <div class="hero-card">
           <div class="metric-label">現在の計算設定</div>
           <div class="formula-mini" id="heroFormula">R' = R + 10 × (W − We)</div>
-          <div class="metric-row"><span>初期Rating</span><strong id="heroInitial">1500</strong></div>
-          <div class="metric-row"><span>期待値の除数</span><strong id="heroDivisor">600</strong></div>
-          <div class="metric-row"><span>K値（大会別）</span><strong id="heroK">読込中</strong></div>
+          <div class="metric-row"><span>初期レーティング</span><strong id="heroInitial">1500</strong></div>
+          <div class="metric-row"><span>K値（1試合で動く幅）</span><strong id="heroK">読込中</strong></div>
           <div class="metric-row"><span>新チーム継承率</span><strong id="heroRetention">85%</strong></div>
-          <div class="metric-row"><span>データ</span><strong id="dataStatus">接続中…</strong></div>
+          <div class="metric-row"><span>収録試合</span><strong id="dataStatus">接続中…</strong></div>
         </div>
       </div>
     </section>
 
     <section class="notice wrap public-notice">
       <strong>本サイトは非公式のデータ分析サイトです。</strong>
-      高野連・各学校・大会主催者・新聞社等とは関係ありません。Ratingは登録した試合結果をもとに独自計算しており、公式な評価・順位を示すものではありません。
+      高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは登録した試合結果をもとに独自に計算したもので、公式な評価・順位を示すものではありません。
     </section>
 
     <section id="setupNotice" class="setup-notice wrap hidden" aria-live="polite"></section>
@@ -111,11 +118,11 @@
               <div id="rankingPrefOptions" class="ranking-pref-options" role="group" aria-label="ランキング対象の都道府県"></div>
             </div>
           </details>
-          <div class="rating-range-filter" role="group" aria-label="Rating範囲">
-            <span>Rating</span>
-            <input id="ratingMinFilter" type="number" step="1" inputmode="numeric" placeholder="下限" aria-label="Rating下限" />
+          <div class="rating-range-filter" role="group" aria-label="レーティングの範囲">
+            <span>レーティング</span>
+            <input id="ratingMinFilter" type="number" step="1" inputmode="numeric" placeholder="下限" aria-label="レーティングの下限" />
             <span>〜</span>
-            <input id="ratingMaxFilter" type="number" step="1" inputmode="numeric" placeholder="上限" aria-label="Rating上限" />
+            <input id="ratingMaxFilter" type="number" step="1" inputmode="numeric" placeholder="上限" aria-label="レーティングの上限" />
           </div>
           <div class="ranking-date-filter" role="group" aria-label="ランキング基準日">
             <label>基準日 <input id="rankingDate" type="date" aria-label="ランキング基準日" /></label>
@@ -145,10 +152,10 @@
               <th>順位</th>
               <th>学校</th>
               <th class="col-pref">都道府県</th>
-              <th>Rating</th>
-              <th class="col-plot"><span class="plot-scale" title="表示中の学校のRatingの範囲"><span id="ratingPlotMin">1500</span><span id="ratingPlotMax"></span></span></th>
-              <th>前回比</th>
-              <th>直近5試合</th>
+              <th>レーティング</th>
+              <th class="col-plot"><span class="plot-scale" title="表示中の学校のレーティングの範囲"><span id="ratingPlotMin">1500</span><span id="ratingPlotMax"></span></span></th>
+              <th title="直近1試合でのレーティングの増減">前試合比</th>
+              <th title="左が古い試合、右端が最新">直近5試合</th>
             </tr>
           </thead>
           <tbody id="rankingBody"></tbody>
@@ -161,6 +168,7 @@
       </div>
       <div id="rankingPageStatus" class="ranking-page-status" aria-live="polite">1 / 1ページ</div>
       <p class="footnote" id="rankingFootnote"></p>
+      <p class="footnote">前試合比：直近1試合でのレーティングの増減。直近5試合：○勝ち・●負け・△引き分け（右端が最新）。</p>
     </section>
 
     <section id="pref-share-trend" class="section section-alt" data-public-feature="pref_share">
@@ -198,7 +206,7 @@
           <div class="pref-sort-control">
             <label for="prefSort">並び替え</label>
             <select id="prefSort" aria-label="都道府県ランキングの並び替え">
-              <option value="topRating">県内1位校Rating</option>
+              <option value="topRating">県内1位校のレーティング</option>
               <option value="median">中央値</option>
               <option value="top5">上位5校平均</option>
               <option value="top25" selected>上位25%平均</option>
@@ -217,20 +225,20 @@
           <div class="title-with-public-toggle"><h2>学校詳細</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_school_details" /><span>一般公開</span></label></div>
         </div>
         <div class="school-picker-stack">
-          <div class="school-picker-label">Rating検索 <span>一般公開は1500以上</span></div>
+          <div class="school-picker-label">学校を探す <span>レーティング1500以上の学校</span></div>
           <div class="school-picker">
             <div class="school-search-wrap">
-              <input id="schoolSearch" type="search" placeholder="学校名をキーワード検索" aria-label="Rating対象校を検索" autocomplete="off" />
+              <input id="schoolSearch" type="search" placeholder="学校名をキーワード検索" aria-label="レーティング1500以上の学校を検索" autocomplete="off" />
               <div id="schoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
             </div>
-            <select id="schoolSelect" aria-label="Rating対象校を一覧から選択"></select>
+            <select id="schoolSelect" aria-label="レーティング1500以上の学校を一覧から選択"></select>
           </div>
           <div id="recordSearchBlock" data-public-subfeature="record_search"><div class="school-picker-label record-search-label title-with-public-toggle">
-            <span>戦績検索 <span>Rating非公開校も検索できます</span></span>
+            <span>戦績を探す <span>1500未満の学校も含め、全校の試合結果を見られます</span></span>
             <label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_record_search" /><span>一般公開</span></label>
           </div>
           <div class="school-search-wrap record-school-search-wrap">
-            <input id="recordSchoolSearch" type="search" placeholder="全校から学校名・都道府県で戦績検索" aria-label="全校の戦績を検索" autocomplete="off" />
+            <input id="recordSchoolSearch" type="search" placeholder="学校名・都道府県で検索" aria-label="全校の戦績を検索" autocomplete="off" />
             <div id="recordSchoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
           </div></div>
         </div>
@@ -245,7 +253,7 @@
               <p id="schoolRecord" class="muted"></p>
             </div>
             <div class="rating-big">
-              <span>Rating</span>
+              <span>レーティング</span>
               <strong id="schoolRating">—</strong>
             </div>
           </div>
@@ -253,7 +261,7 @@
           <div class="stats-row">
             <div><span>全国順位</span><strong id="schoolRank">—</strong></div>
             <div><span>県内順位</span><strong id="schoolPrefRank">—</strong></div>
-            <div><span>前回比</span><strong id="schoolDelta">—</strong></div>
+            <div><span>前試合比</span><strong id="schoolDelta">—</strong></div>
             <div><span>直近5試合</span><strong id="schoolForm">—</strong></div>
           </div>
 
@@ -355,7 +363,7 @@
             <p class="eyebrow">RANK HISTORY</p>
             <div class="title-with-public-toggle"><h2>順位推移を比較</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_rank_compare" /><span>一般公開</span></label></div>
           </div>
-          <p class="section-copy">学校名を検索して最大10校を追加し、月ごとの全国順位の変動を比較します。一般向けではRating公開対象校のみ検索できます。</p>
+          <p class="section-copy">学校名を検索して最大10校を追加し、月ごとの全国順位の変動を比較します。レーティング1500以上の学校を検索できます。</p>
         </div>
 
         <div class="rank-compare-card">
@@ -397,23 +405,23 @@
             <div class="title-with-public-toggle"><h2>試合シミュレーター</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_simulator" /><span>一般公開</span></label></div>
           </div>
           <p class="section-copy">
-            2校のRatingから期待値と、勝ち・引き分け・負け時のポイント移動を計算します。
+            2校のレーティングから勝つ確率の目安と、勝ち・引き分け・負けそれぞれの場合のレーティングの増減を計算します。
           </p>
         </div>
 
         <div class="sim-card">
           <div class="sim-grid">
             <label>
-              学校A Rating
+              学校Aのレーティング
               <input id="ratingA" type="number" value="1800" min="500" max="3000" />
             </label>
             <label>
-              学校B Rating
+              学校Bのレーティング
               <input id="ratingB" type="number" value="1700" min="500" max="3000" />
             </label>
             <label>
-              K値
-              <input id="kValue" type="text" inputmode="decimal" value="20" autocomplete="off" />
+              大会の種類
+              <select id="kValue" aria-label="大会の種類"><option value="25" data-type="summer_qualifier" selected>夏の甲子園予選</option></select>
             </label>
           </div>
           <div id="simResult" class="sim-result"></div>
@@ -426,7 +434,7 @@
         <div class="section-head">
           <div>
             <p class="eyebrow">METHODOLOGY</p>
-            <div class="title-with-public-toggle"><h2>Ratingの計算方法</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_methodology" /><span>一般公開</span></label></div>
+            <div class="title-with-public-toggle"><h2>レーティングの計算方法</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_methodology" /><span>一般公開</span></label></div>
           </div>
         </div>
 
@@ -434,13 +442,14 @@
           <article class="method-card">
             <h3>1. 期待値</h3>
             <div class="formula">We = 1 / (1 + 10<sup>−D/600</sup>)</div>
-            <p>D は「自校Rating − 相手Rating」です。</p>
+            <p>D は「自校のレーティング − 相手のレーティング」です。We は勝つ確率の目安で、差が600あると約9割になります。</p>
           </article>
 
           <article class="method-card">
             <h3>2. 試合後の更新</h3>
             <div class="formula">R' = R + K × (W − We)</div>
-            <p id="methodKText">勝=1、引き分け=0.5、負=0。K値は大会レベルに応じて自動調整します。</p>
+            <p>W は試合結果（勝ち=1、引き分け=0.5、負け=0）です。予想より良い結果なら上がり、悪い結果なら下がります。</p>
+            <p id="methodKText">K値（1試合で動く幅）は大会の格に応じて決まります。</p>
           </article>
 
           <article class="method-card">
@@ -450,19 +459,51 @@
           </article>
 
           <article class="method-card">
-            <h3>4. データの保存</h3>
-            <p>試合結果だけをSupabaseに保存し、Ratingはブラウザで全試合を古い順に再計算します。</p>
+            <h3>4. 計算の順序</h3>
+            <p>すべての学校は1500から始まり、収録している全試合を日付の古い順に1試合ずつ反映して、現在のレーティングを求めます。</p>
           </article>
 
           <article class="method-card">
-            <h3>5. 訂正への対応</h3>
-            <p>過去の試合を修正・削除した場合も、再読み込み時に全Ratingが自動で再計算されます。</p>
+            <h3>5. 掲載の基準</h3>
+            <p>全国ランキングと学校詳細のレーティングは、1500以上の学校を掲載しています。1500未満の学校も「戦績を探す」から試合結果を確認できます。</p>
+          </article>
+
+          <article class="method-card">
+            <h3>6. 訂正への対応</h3>
+            <p>試合結果の誤りを修正したときは、全試合を最初から計算し直して反映します。</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="admin" class="section wrap operator-section">
+    <section id="about" class="section wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">ABOUT</p>
+          <h2>このサイトについて</h2>
+        </div>
+      </div>
+      <div class="method-grid">
+        <article class="method-card">
+          <h3>収録データ</h3>
+          <p>2021年夏以降の全国の高校野球公式戦（都道府県大会・地区大会・甲子園・明治神宮大会・国民スポーツ大会など）の試合結果を、各大会の公開結果をもとに順次登録しています。大会によっては、まだ登録していない試合があります。</p>
+        </article>
+        <article class="method-card">
+          <h3>レーティングについて</h3>
+          <p>レーティングは、試合結果だけから計算した実力の目安です。選手の情報や練習試合は使っていません。公式な評価・順位ではなく、本サイトが独自に計算したものです。</p>
+        </article>
+        <article class="method-card">
+          <h3>誤りを見つけたら</h3>
+          <p>学校名の重複や試合結果の誤りは、学校詳細の「一般からの修正提案」から送ってください。確認のうえ反映します。</p>
+        </article>
+        <article class="method-card">
+          <h3>免責事項</h3>
+          <p>掲載内容の正確性には注意していますが、誤りが含まれる可能性があります。本サイトの情報の利用によって生じたいかなる損害についても責任を負いかねます。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="admin" class="section wrap operator-section operator-hidden">
       <div class="section-head">
         <div>
           <p class="eyebrow">SITE OPERATOR</p>
@@ -547,7 +588,7 @@
           <div class="panel-head">
             <div>
               <h3>高速表示キャッシュ</h3>
-              <p class="muted">一般閲覧では5万件超の全試合を毎回ダウンロードせず、ここで作成した最新Ratingだけを読み込みます。CSVをインポートした後は、このボタンでキャッシュを更新してください。</p>
+              <p class="muted">一般閲覧では5万件超の全試合を毎回ダウンロードせず、ここで作成した最新のレーティングだけを読み込みます。CSVをインポートした後は、このボタンでキャッシュを更新してください。</p>
             </div>
             <button id="ratingCacheRebuildButton" class="btn primary" type="button">全試合から再計算して更新</button>
           </div>
@@ -863,7 +904,7 @@
       </div>
       <div class="footer-links">
         <a href="#method">計算方法</a>
-        <a href="#admin">運営者ログイン</a>
+        <a href="#about">このサイトについて</a>
         <span>© 2026</span>
       </div>
     </div>
@@ -871,7 +912,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20261207-50"></script>
+  <script src="app.js?v=20261207-51"></script>
   <script src="league.js?v=20260915-46"></script>
 </body>
 </html>
