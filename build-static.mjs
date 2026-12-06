@@ -18,6 +18,8 @@ const OUT = path.join(ROOT, '_site');
 const SITE = 'https://koukouyakyu.github.io/kokoyakyu-rating/';
 const PUBLIC_MIN = 1500;
 const PAGE = 1000;
+// アクセス解析（Cloudflare Web Analytics）。Cookie を使わず、個人を特定する情報も集めません。
+const ANALYTICS_SNIPPET = `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "55b8ce67f82845d0af605ede6307b28d"}'></script><!-- End Cloudflare Web Analytics -->`;
 const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md']);
 
 const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
@@ -358,6 +360,19 @@ function copySiteFiles(src, dst) {
     if (e.isDirectory()) copySiteFiles(s, d); else fs.copyFileSync(s, d);
   }
 }
+// 公開するすべての HTML（トップページと生成ページ）にアクセス解析のコードを入れる。Google の確認用ファイルは除く。
+function addAnalytics(dir) {
+  let n = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { n += addAnalytics(p); continue; }
+    if (!e.name.endsWith('.html') || /^google[0-9a-f]+\.html$/.test(e.name)) continue;
+    const html = fs.readFileSync(p, 'utf8');
+    if (!html.includes('</body>') || html.includes('cloudflareinsights')) continue;
+    fs.writeFileSync(p, html.replace('</body>', `${ANALYTICS_SNIPPET}\n</body>`)); n++;
+  }
+  return n;
+}
 function writeFiles(files) {
   for (const [rel, content] of files) {
     const p = path.join(OUT, ...rel.split('/').map(seg => decodeURIComponent(seg)));
@@ -376,12 +391,13 @@ async function main() {
     data = fixtureIdx > 0 ? JSON.parse(fs.readFileSync(process.argv[fixtureIdx + 1], 'utf8')) : await loadData(readConfig());
   } catch (e) {
     // 手動の更新（push）ではデータが取れなくてもサイト本体は公開する。定期実行では失敗させ、前回の公開内容を残す。
-    if (process.env.GITHUB_EVENT_NAME === 'push') { console.warn('データ取得に失敗したため、生成ページなしで公開します:', e.message); return; }
+    if (process.env.GITHUB_EVENT_NAME === 'push') { console.warn('データ取得に失敗したため、生成ページなしで公開します:', e.message); addAnalytics(OUT); return; }
     throw e;
   }
   if (!data.ratings?.length || !data.matches?.length) throw new Error('取得したデータが空です');
   const { files } = buildSite(data);
   writeFiles(files);
+  console.log(`アクセス解析のコードを ${addAnalytics(OUT)} ページに追加`);
 }
 
 export { buildSite, buildNameResolver, schoolKey };
