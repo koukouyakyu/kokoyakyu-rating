@@ -12,23 +12,23 @@
   const PAGE_SIZE = 1000;
   const DEFAULT_SITE_SETTINGS = Object.freeze({
     id: 1,
-    public_k_values: true, public_ranking: true, public_pref_share: true, public_prefectures: true, public_school_details: true,
+    public_k_values: false, public_ranking: true, public_pref_share: true, public_prefectures: true, public_school_details: true,
     public_record_search: true, public_rating_history: true, public_rank_compare: true, public_simulator: true,
     public_correction_proposals: true, public_methodology: true,
-    new_team_retention_rate: 0.85
+    new_team_retention_rate: 0.5
   });
   const TOURNAMENT_TYPES = Object.freeze({
-    autumn_qualifier: {label:'秋季大会予選', k:20},
-    autumn_regional: {label:'秋季大会地区大会', k:30},
-    meiji_jingu: {label:'明治神宮大会', k:40},
-    spring_koshien_early: {label:'春の甲子園 1回戦〜準々決勝', k:40},
-    spring_koshien_final: {label:'春の甲子園 準決勝・決勝', k:40},
-    spring_qualifier: {label:'春季大会予選', k:20},
-    spring_regional: {label:'春季大会地区大会', k:30},
-    summer_qualifier: {label:'夏の甲子園予選', k:20},
+    autumn_qualifier: {label:'秋季大会予選', k:25},
+    autumn_regional: {label:'秋季大会地区大会', k:35},
+    meiji_jingu: {label:'明治神宮大会', k:50},
+    spring_koshien_early: {label:'春の甲子園 1回戦〜準々決勝', k:50},
+    spring_koshien_final: {label:'春の甲子園 準決勝・決勝', k:60},
+    spring_qualifier: {label:'春季大会予選', k:25},
+    spring_regional: {label:'春季大会地区大会', k:35},
+    summer_qualifier: {label:'夏の甲子園予選', k:25},
     summer_main_early: {label:'夏の甲子園本戦 1回戦〜準々決勝', k:50},
-    summer_main_final: {label:'夏の甲子園本戦 準決勝・決勝', k:50},
-    kokuspo: {label:'国民スポーツ大会', k:30}
+    summer_main_final: {label:'夏の甲子園本戦 準決勝・決勝', k:60},
+    kokuspo: {label:'国民スポーツ大会', k:35}
   });
   const DEFAULT_K_SETTINGS = Object.freeze(Object.fromEntries(
     Object.entries(TOURNAMENT_TYPES).map(([type,meta])=>[type,meta.k])
@@ -49,7 +49,7 @@
     rankingBody:$('rankingBody'), rankingFootnote:$('rankingFootnote'), matchCount:$('matchCount'), schoolCount:$('schoolCount'),
     prefCount:$('prefCount'), latestMatchDate:$('latestMatchDate'), prefShareTitle:$('prefShareTitle'), prefShareTopN:$('prefShareTopN'), prefShareStatus:$('prefShareStatus'), prefShareHead:$('prefShareHead'), prefShareBody:$('prefShareBody'), prefCards:$('prefCards'), prefSort:$('prefSort'), prefShowMoreButton:$('prefShowMoreButton'),
     schoolSearch:$('schoolSearch'), schoolSearchResults:$('schoolSearchResults'), recordSchoolSearch:$('recordSchoolSearch'), recordSchoolSearchResults:$('recordSchoolSearchResults'), schoolSelect:$('schoolSelect'), schoolPref:$('schoolPref'),
-    schoolName:$('schoolName'), schoolRecord:$('schoolRecord'), schoolRating:$('schoolRating'), schoolRank:$('schoolRank'), schoolPrefRank:$('schoolPrefRank'),
+    schoolName:$('schoolName'), schoolRecord:$('schoolRecord'), schoolRating:$('schoolRating'), schoolRank:$('schoolRank'), schoolPrefRank:$('schoolPrefRank'), schoolPrefRankLabel:$('schoolPrefRankLabel'),
     schoolDelta:$('schoolDelta'), schoolForm:$('schoolForm'), historyChart:$('historyChart'), recentMatches:$('recentMatches'),
     historyRange:$('historyRange'), historyRangeStatus:$('historyRangeStatus'), matchYearFilter:$('matchYearFilter'),
     publicCorrectionProposal:$('publicCorrectionProposal'), schoolMergeProposalForm:$('schoolMergeProposalForm'), schoolMergeProposalType:$('schoolMergeProposalType'),
@@ -222,9 +222,10 @@
   function effectiveTournamentType(match){
     return TOURNAMENT_TYPES[match?.tournament_type]?match.tournament_type:inferTournamentTypeLegacy(match||{});
   }
+  function prefScope(pref){const p=String(pref||'');return p==='北海道'?'道内':p==='東京'?'都内':(p==='京都'||p==='大阪')?'府内':'県内';}
   function newTeamRetentionRate(){
     const n=Number(setting('new_team_retention_rate'));
-    return Number.isFinite(n)&&n>=0&&n<=1?n:0.85;
+    return Number.isFinite(n)&&n>=0&&n<=1?n:0.5;
   }
   function teamGenerationYear(match){
     const type=effectiveTournamentType(match);
@@ -712,7 +713,7 @@
     const rangeLabel=`${minRating!==null&&Number.isFinite(minRating)?formatRating(minRating):'下限なし'}〜${maxRating!==null&&Number.isFinite(maxRating)?formatRating(maxRating):'上限なし'}`;
     const dateLabel=date?`${date} 全試合終了時点`:'最新';
     const prefLabel=selectedPrefs.size?[...selectedPrefs].join('・'):'全国';
-    els.rankingFootnote.textContent=isAdmin()?`${dateLabel}の管理者ランキング（${prefLabel}）：該当 ${total}チーム。レーティング範囲 ${rangeLabel}。`:`${dateLabel}のランキング（${prefLabel}）：${Number(total).toLocaleString('ja-JP')}チームを掲載（レーティング${PUBLIC_RATING_MIN}以上）${(minRating!==null&&Number.isFinite(minRating))||(maxRating!==null&&Number.isFinite(maxRating))?`。絞り込み：${rangeLabel}`:''}。`;
+    els.rankingFootnote.textContent=isAdmin()?`${dateLabel}の管理者ランキング（${prefLabel}）：該当 ${total}チーム。レーティング範囲 ${rangeLabel}。`:`${dateLabel}のランキング（${prefLabel}）：${Number(total).toLocaleString('ja-JP')}校を掲載（レーティング${PUBLIC_RATING_MIN}以上）${(minRating!==null&&Number.isFinite(minRating))||(maxRating!==null&&Number.isFinite(maxRating))?`。絞り込み：${rangeLabel}`:''}。`;
     els.rankingBody.querySelectorAll('.js-ranking-school').forEach((r,i)=>r.onclick=e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigateToSchool(rows[i].key);});
     updateRankingFilterToggle();
     syncRatingPlotHead(plot);
@@ -814,7 +815,7 @@
     const mode=els.prefSort?.value||'top25';
     const data=[...state.prefs].sort((a,b)=>(b[mode]??-Infinity)-(a[mode]??-Infinity)||(b.topRating??0)-(a.topRating??0));
     const visible=state.prefExpanded?data:data.slice(0,6);
-    els.prefCards.innerHTML=visible.length?visible.map((x,i)=>`<article class="pref-card"><h3>${i+1}. ${escapeHtml(x.pref)} <span>${x.count}校</span></h3><div class="pref-metrics"><div class="${mode==='topRating'?'metric-active':''}"><span>県内1位 ${escapeHtml(x.topSchool)}</span><strong>${formatRating(x.topRating)}</strong></div><div class="${mode==='median'?'metric-active':''}"><span>中央値</span><strong>${formatRating(x.median)}</strong></div><div class="${mode==='top5'?'metric-active':''}"><span>上位5校平均</span><strong>${formatRating(x.top5)}</strong></div><div class="${mode==='top25'?'metric-active':''}"><span>上位25%平均</span><strong>${formatRating(x.top25)}</strong></div></div></article>`).join(''):'<div class="empty">データがありません。</div>';
+    els.prefCards.innerHTML=visible.length?visible.map((x,i)=>`<article class="pref-card"><h3>${i+1}. ${escapeHtml(x.pref)} <span>${x.count}校</span></h3><div class="pref-metrics"><div class="${mode==='topRating'?'metric-active':''}"><span>${prefScope(x.pref)}1位 ${escapeHtml(x.topSchool)}</span><strong>${formatRating(x.topRating)}</strong></div><div class="${mode==='median'?'metric-active':''}"><span>中央値</span><strong>${formatRating(x.median)}</strong></div><div class="${mode==='top5'?'metric-active':''}"><span>上位5校平均</span><strong>${formatRating(x.top5)}</strong></div><div class="${mode==='top25'?'metric-active':''}"><span>上位25%平均</span><strong>${formatRating(x.top25)}</strong></div></div></article>`).join(''):'<div class="empty">データがありません。</div>';
     if(els.prefShowMoreButton){
       const hasMore=data.length>6;
       els.prefShowMoreButton.classList.toggle('hidden',!hasMore);
@@ -921,7 +922,7 @@
     state.selectedSchoolKey=school.key;els.schoolPref.textContent=school.pref;els.schoolName.textContent=school.name;
     const gameCount=state.fullMatchesLoaded?school.games.length:Number(school.wins||0)+Number(school.losses||0)+Number(school.draws||0);
     els.schoolRecord.textContent=`${gameCount}試合 ${school.wins}勝 ${school.losses}敗 ${school.draws}分${school.isJoint?' · 合同チーム':''}`;
-    const ratingVisible=canViewSchoolRating(school);els.schoolRating.textContent=ratingVisible?formatRating(school.rating):'非公開';els.schoolRank.textContent=ratingVisible?`${isAdmin()?school.allRank:school.publicRank}位`:'—';if(els.schoolPrefRank)els.schoolPrefRank.textContent=ratingVisible&&school.prefRank?`${school.prefRank}位`:'—';els.schoolDelta.textContent=ratingVisible?formatDelta(school.lastDelta):'—';els.schoolDelta.className=ratingVisible?deltaClass(school.lastDelta):'';els.schoolForm.innerHTML=formMarks(school.form);
+    const ratingVisible=canViewSchoolRating(school);els.schoolRating.textContent=ratingVisible?formatRating(school.rating):'非公開';els.schoolRank.textContent=ratingVisible?`${isAdmin()?school.allRank:school.publicRank}位`:'—';if(els.schoolPrefRankLabel)els.schoolPrefRankLabel.textContent=`${prefScope(school.pref)}順位`;if(els.schoolPrefRank)els.schoolPrefRank.textContent=ratingVisible&&school.prefRank?`${school.prefRank}位`:'—';els.schoolDelta.textContent=ratingVisible?formatDelta(school.lastDelta):'—';els.schoolDelta.className=ratingVisible?deltaClass(school.lastDelta):'';els.schoolForm.innerHTML=formMarks(school.form);
     if(!state.fullMatchesLoaded){
       if(els.historyRangeStatus)els.historyRangeStatus.textContent='詳細履歴は必要なときだけ読み込みます。';
       els.historyChart.innerHTML='<text x="360" y="110" text-anchor="middle" class="chart-private">「この学校の履歴を読み込む」で推移を表示できます</text>';

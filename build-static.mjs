@@ -1,5 +1,6 @@
 // 高校野球レーティング：静的ページ生成スクリプト
-// GitHub Actions から毎日実行され、_site/ に公開用ファイル一式を作ります。
+// GitHub Actions から実行され、_site/ に公開用ファイル一式を作ります。
+//   node build-static.mjs --check         … 公開中のページが最新データと同じか調べる（定期実行用）
 //   node build-static.mjs                 … Supabase から取得して生成
 //   node build-static.mjs --fixture f.json … 保存済みデータで生成（動作確認用）
 //
@@ -20,7 +21,8 @@ const PUBLIC_MIN = 1500;
 const PAGE = 1000;
 // アクセス解析（Cloudflare Web Analytics）。Cookie を使わず、個人を特定する情報も集めません。
 const ANALYTICS_SNIPPET = `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "55b8ce67f82845d0af605ede6307b28d"}'></script><!-- End Cloudflare Web Analytics -->`;
-const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md']);
+// サイトに載せないファイル（作業用・旧版の残り）
+const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md', 'matches.csv', 'config.json']);
 
 const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
 // センバツの地区区分
@@ -130,6 +132,10 @@ const marks = form => String(form || '').split('').map(r => `<span class="match-
 const schoolPath = s => `schools/${encodeURIComponent(s.pref)}/${encodeURIComponent(s.name)}/`;
 const prefPath = p => `prefectures/${encodeURIComponent(p)}/`;
 const appSchoolLink = s => `${SITE}#${new URLSearchParams({ school: s.name, pref: s.pref })}`;
+// 「県内／都内／道内／府内」の言い分け（app.js の prefScope と同じ）
+const prefScope = p => p === '北海道' ? '道内' : p === '東京' ? '都内' : (p === '京都' || p === '大阪') ? '府内' : '県内';
+// 日本時間の「2026年12月7日 11:26」
+const jaDateTime = iso => { const t = Date.parse(iso); if (!Number.isFinite(t)) return ''; const d = new Date(t + 9 * 3600e3); return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 const jaDate = d => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y}年${m}月${dd}日` : '—'; };
 
 function page({ rel, title, description, canonical, body, updated }) {
@@ -175,7 +181,7 @@ function page({ rel, title, description, canonical, body, updated }) {
   </header>
   <main class="wrap static-main">
 ${body}
-    <p class="footnote static-updated">${esc(updated)}時点のデータです。本サイトは非公式のデータ分析サイトで、高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは試合結果から独自に計算したもので、公式な評価・順位ではありません。</p>
+    <p class="footnote static-updated">データ：${esc(updated)}。本サイトは非公式のデータ分析サイトで、高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは試合結果から独自に計算したもので、公式な評価・順位ではありません。</p>
   </main>
   <footer>
     <div class="wrap footer-inner">
@@ -196,7 +202,7 @@ function buildSite(data, log = console.log) {
   const tName = buildTournamentNamer(tAliases);
   const builtAt = meta?.built_at || null;
   const latest = meta?.latest_match_date || matches.at(-1)?.date || '';
-  const updated = latest ? `${jaDate(latest)}の試合終了` : '最新';
+  const updated = [builtAt ? `${jaDateTime(builtAt)}更新` : '', latest ? `${jaDate(latest)}の試合まで反映` : ''].filter(Boolean).join('（') + (builtAt && latest ? '）' : '') || '最新';
 
   // 1) 履歴読み込み用の全試合データ（app.js が built_at を照合して使う）
   files.set('data/matches-meta.json', JSON.stringify({ built_at: builtAt, match_count: matches.length }));
@@ -253,7 +259,7 @@ function buildSite(data, log = console.log) {
     <div class="stats-row static-stats">
       <div><span>レーティング</span><strong>${fmt(s.rating)}</strong></div>
       <div><span>全国順位</span><strong>${s.publicRank}位</strong></div>
-      <div><span>${esc(s.pref)}内順位</span><strong>${s.prefRank ? `${s.prefRank}位` : '—'}</strong></div>
+      <div><span>${prefScope(s.pref)}順位</span><strong>${s.prefRank ? `${s.prefRank}位` : '—'}</strong></div>
       <div><span>前試合比</span><strong class="${s.delta > .05 ? 'delta-positive' : s.delta < -.05 ? 'delta-negative' : ''}">${fmtDelta(s.delta)}</strong></div>
       <div><span>直近5試合</span><strong class="form-marks">${marks(s.form)}</strong></div>
     </div>
@@ -268,13 +274,13 @@ function buildSite(data, log = console.log) {
     <section class="static-section">
       <h2>${esc(s.pref)}のレーティング順位（前後の学校）</h2>
       <div class="table-card"><table class="static-table">
-        <thead><tr><th>県内順位</th><th>学校</th><th>レーティング</th><th>全国順位</th></tr></thead>
+        <thead><tr><th>${prefScope(s.pref)}順位</th><th>学校</th><th>レーティング</th><th>全国順位</th></tr></thead>
         <tbody>${neighbors.map(n => `<tr${n === s ? ' class="is-current"' : ''}><td>${n.prefRank ?? '—'}</td><td>${n === s ? esc(n.name) : oppLink(n, rel)}</td><td>${fmt(n.rating)}</td><td>${n.publicRank}位</td></tr>`).join('')}</tbody>
       </table></div>
       <p><a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}の全校を見る</a></p>
     </section>`;
     const title = `${s.name}（${s.pref}）の高校野球レーティング・全国順位 | 高校野球レーティング`;
-    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。最近の試合結果と${s.pref}内の順位を掲載。`;
+    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。最近の試合結果と${s.pref}での順位を掲載。`;
     files.set(`${schoolPath(s)}index.html`, page({ rel, title, description, canonical: SITE + schoolPath(s), body, updated }));
     urls.push({ loc: SITE + schoolPath(s), priority: s.publicRank <= 200 ? '0.7' : '0.5' });
   }
@@ -292,7 +298,7 @@ function buildSite(data, log = console.log) {
       <p class="muted">${esc(pref)}で2021年夏以降に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
     </section>
     <div class="table-card"><table class="static-table">
-      <thead><tr><th>県内順位</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>戦績</th><th>直近5試合</th></tr></thead>
+      <thead><tr><th>${prefScope(pref)}順位</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>戦績</th><th>直近5試合</th></tr></thead>
       <tbody>${pub.map(s => `<tr><td>${s.prefRank ?? '—'}</td><td><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a></td><td>${fmt(s.rating)}</td><td>${s.publicRank}位</td><td>${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}</td><td class="form-marks">${marks(s.form)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">掲載対象の学校がありません</td></tr>'}</tbody>
     </table></div>
     <p class="footnote">直近5試合：○勝ち・●負け・△引き分け（右端が最新）。${PUBLIC_MIN}未満の学校の試合結果は、<a href="${rel}#schools">トップページの「戦績を探す」</a>で見られます。</p>`;
@@ -381,7 +387,23 @@ function writeFiles(files) {
   }
 }
 
+// 公開中のページが Supabase の最新の計算結果（rating_cache_meta.built_at）と同じかを調べる。
+// 定期実行ではこの結果を見て、変わっていなければ作り直さない（Supabase の通信量を節約）。
+async function checkForUpdate() {
+  const cfg = readConfig();
+  const live = (await fetchAll(cfg, 'rating_cache_meta', 'id,built_at', 'id.asc')).find(m => Number(m.id) === 1)?.built_at || null;
+  let deployed = null;
+  try {
+    const res = await fetch(`${SITE}data/matches-meta.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) deployed = (await res.json())?.built_at || null;
+  } catch { /* 取れなければ作り直す */ }
+  const changed = !live || !deployed || Date.parse(live) !== Date.parse(deployed);
+  console.log(`公開中: ${deployed || 'なし'} / 最新: ${live || 'なし'} → ${changed ? '作り直す' : '変更なし'}`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
+}
+
 async function main() {
+  if (process.argv.includes('--check')) return checkForUpdate();
   fs.rmSync(OUT, { recursive: true, force: true });
   copySiteFiles(ROOT, OUT);
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');

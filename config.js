@@ -1,12 +1,13 @@
 /*
-  高校野球 Rating - Supabase設定
+  高校野球レーティング - 接続設定
 
-  Supabase接続情報とRating計算設定をまとめています。
+  Supabase の接続先と、レーティング計算の基本値です。
+  K値（大会別）と新チーム継承率は Supabase の管理画面側の設定が優先されます。
 
   注意:
-  - 使用するのは Publishable key です。
+  - ここに書くのは Publishable key だけです。
   - sb_secret_... や Service Role key は
-    絶対にGitHubへアップロードしないでください。
+    絶対に GitHub へアップロードしないでください。
 */
 
 window.APP_CONFIG = {
@@ -17,24 +18,18 @@ window.APP_CONFIG = {
   supabasePublishableKey:
     "sb_publishable_SdmaFoqdL0K9ENQLe2VXHw_TheG63ye",
 
-  // Rating計算設定
+  // レーティング計算の基本値
   rating: {
-    // 全校の初期Rating
+    // 全校の初期レーティング
     initial: 1500,
 
-    // 期待値計算
-    // We = 1 / (1 + 10^(-D / divisor))
+    // 期待値計算 We = 1 / (1 + 10^(-D / divisor))
     divisor: 600,
 
-    // 通常試合のK値
-    defaultK: 10,
+    // 大会の種類が分からない試合に使うK値（通常は使われません）
+    defaultK: 25,
 
-    // 大会別にK値を変更したい場合に設定
-    // 現在は未設定なので、すべてdefaultK = 10
+    // 大会別のK値は Supabase の tournament_k_settings で設定します
     tournamentK: {}
-  },
-
-  // 全国ランキングで通常表示する最大校数
-  // 学校検索時は全校が検索対象になります
-  rankingLimit: 200
+  }
 };

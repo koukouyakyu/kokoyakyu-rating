@@ -83,8 +83,8 @@
           <div class="metric-label">現在の計算設定</div>
           <div class="formula-mini" id="heroFormula">R' = R + 10 × (W − We)</div>
           <div class="metric-row"><span>初期レーティング</span><strong id="heroInitial">1500</strong></div>
-          <div class="metric-row"><span>K値（1試合で動く幅）</span><strong id="heroK">読込中</strong></div>
-          <div class="metric-row"><span>新チーム継承率</span><strong id="heroRetention">85%</strong></div>
+          <div class="metric-row"><span>K値（1試合で動く幅）</span><strong id="heroK">大会の格に応じて変動</strong></div>
+          <div class="metric-row"><span>新チーム継承率</span><strong id="heroRetention">50%</strong></div>
           <div class="metric-row"><span>収録試合</span><strong id="dataStatus">接続中…</strong></div>
         </div>
       </div>
@@ -104,7 +104,7 @@
           <div class="title-with-public-toggle"><h2>全国ランキング</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_ranking" /><span>一般公開</span></label></div>
         </div>
         <div class="controls">
-          <input id="searchInput" type="search" placeholder="学校名・都道府県・地域名で検索" aria-label="学校検索" />
+          <input id="searchInput" type="search" placeholder="学校名・地域名で検索" aria-label="学校検索" />
           <button id="rankingFilterToggle" class="btn secondary ranking-filter-toggle" type="button" aria-expanded="false">絞り込み</button>
           <details id="rankingPrefChooser" class="ranking-pref-chooser">
             <summary><span>都道府県</span><strong id="rankingPrefSummary">全国</strong></summary>
@@ -261,7 +261,7 @@
 
           <div class="stats-row">
             <div><span>全国順位</span><strong id="schoolRank">—</strong></div>
-            <div><span>県内順位</span><strong id="schoolPrefRank">—</strong></div>
+            <div><span id="schoolPrefRankLabel">県内順位</span><strong id="schoolPrefRank">—</strong></div>
             <div><span>前試合比</span><strong id="schoolDelta">—</strong></div>
             <div><span>直近5試合</span><strong id="schoolForm">—</strong></div>
           </div>
@@ -450,13 +450,13 @@
             <h3>2. 試合後の更新</h3>
             <div class="formula">R' = R + K × (W − We)</div>
             <p>W は試合結果（勝ち=1、引き分け=0.5、負け=0）です。予想より良い結果なら上がり、悪い結果なら下がります。</p>
-            <p id="methodKText">K値（1試合で動く幅）は大会の格に応じて決まります。</p>
+            <p id="methodKText">K値（1試合で動く幅）は大会の格に応じて決まり、甲子園などの全国大会ほど大きくなります。</p>
           </article>
 
           <article class="method-card">
             <h3>3. 新チームへの移行</h3>
             <div class="formula">R<sub>new</sub> = 1500 + (R<sub>old</sub> − 1500) × 継承率</div>
-            <p id="methodRetentionText">3年生引退後は1500からの差を一定割合だけ引き継ぎます。秋に不出場でも、次の公式戦で未反映の世代交代回数をまとめて適用します。</p>
+            <p id="methodRetentionText">3年生引退後の新チームでは、1500からの差の50%を引き継ぎます。秋に不出場でも、次の公式戦で未反映の世代交代回数をまとめて適用します。</p>
           </article>
 
           <article class="method-card">
@@ -609,7 +609,7 @@
           </div>
           <form id="siteSettingsForm">
             <div class="site-k-grid site-k-grid-eight">
-              <label>新チーム移行時のレーティング継承率（%）<input id="siteNewTeamRetention" type="number" min="0" max="100" step="1" value="85" autocomplete="off" required /></label>
+              <label>新チーム移行時のレーティング継承率（%）<input id="siteNewTeamRetention" type="number" min="0" max="100" step="1" value="50" autocomplete="off" required /></label>
               <label>秋季大会予選 K<input id="siteAutumnQualifierK" type="text" inputmode="decimal" autocomplete="off" required /></label>
               <label>秋季大会地区大会 K<input id="siteAutumnRegionalK" type="text" inputmode="decimal" autocomplete="off" required /></label>
               <label>明治神宮大会 K<input id="siteMeijiJinguK" type="text" inputmode="decimal" autocomplete="off" required /></label>
@@ -916,7 +916,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20261207-53"></script>
+  <script src="app.js?v=20261207-54"></script>
   <script src="league.js?v=20260915-46"></script>
 </body>
 </html>
