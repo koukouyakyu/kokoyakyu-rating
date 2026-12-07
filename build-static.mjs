@@ -5,6 +5,7 @@
 //   node build-static.mjs --fixture f.json … 保存済みデータで生成（動作確認用）
 //
 // 生成するもの
+//   data/ratings.json              … トップページのランキング用のレーティング一覧
 //   data/matches.json              … 学校詳細の「履歴を読み込む」用の全試合データ（matches-meta.json は照合用）
 //   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ
 //   prefectures/…/index.html       … 都道府県別の一覧
@@ -39,6 +40,8 @@ const SENBATSU_REGIONS = [
   ['九州', ['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄']],
 ];
 const AUTUMN_TYPES = new Set(['autumn_qualifier', 'autumn_regional', 'meiji_jingu']);
+// トップページが読むレーティング一覧（app.js の fetchRatingCacheRows と同じ列）
+const RATING_COLUMNS = ['school_key','school_name','prefecture','rating','last_delta','wins','losses','draws','form','is_joint','all_rank','public_rank','pref_rank','first_game_date','last_game_date','active_last_year'];
 const MATCH_COLUMNS = ['id','date','tournament','tournament_type','stage','team_a','pref_a','score_a','team_b','pref_b','score_b','k','source_url','created_at'];
 
 // ---------- app.js と同じ名前の正規化 ----------
@@ -114,7 +117,7 @@ async function fetchAll(cfg, table, select, order) {
 async function loadData(cfg) {
   const [meta, ratings, matches, masters, variants, tAliases] = await Promise.all([
     fetchAll(cfg, 'rating_cache_meta', '*', 'id.asc'),
-    fetchAll(cfg, 'rating_current', 'school_key,school_name,prefecture,rating,last_delta,wins,losses,draws,form,is_joint,all_rank,public_rank,pref_rank,first_game_date,last_game_date', 'all_rank.asc'),
+    fetchAll(cfg, 'rating_current', RATING_COLUMNS.join(','), 'all_rank.asc'),
     fetchAll(cfg, 'matches', MATCH_COLUMNS.join(','), 'date.asc,created_at.asc,id.asc'),
     fetchAll(cfg, 'school_name_master', 'id,prefecture,official_name,display_name', 'id.asc'),
     fetchAll(cfg, 'school_name_variants', 'id,school_id,prefecture,name', 'id.asc'),
@@ -209,6 +212,13 @@ function buildSite(data, log = console.log) {
   files.set('data/matches.json', JSON.stringify({
     built_at: builtAt, match_count: matches.length, generated_at: new Date().toISOString(),
     columns: MATCH_COLUMNS, rows: matches.map(m => MATCH_COLUMNS.map(c => m[c] ?? null)),
+  }));
+
+  // 1b) トップページ用のレーティング一覧。閲覧者はここから読むので Supabase の通信量を使わない（app.js が built_at を照合）
+  const round4 = v => (v === null || v === undefined || v === '') ? null : Math.round(Number(v) * 1e4) / 1e4;
+  files.set('data/ratings.json', JSON.stringify({
+    built_at: builtAt, school_count: ratings.length, columns: RATING_COLUMNS,
+    rows: ratings.map(r => RATING_COLUMNS.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
   }));
 
   // 2) 学校ごとの試合一覧（app.js と同じく名前を正規化して学校キーにまとめる）

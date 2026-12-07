@@ -432,6 +432,16 @@
     }
     return all;
   }
+  async function fetchStaticRatingRows(){
+    try{
+      const res=await fetch('data/ratings.json',{cache:'no-cache'});
+      if(!res.ok)return null;
+      const json=await res.json();
+      if(!json?.built_at||!Array.isArray(json.columns)||!Array.isArray(json.rows))return null;
+      const cols=json.columns;
+      return {built_at:json.built_at,rows:json.rows.map(r=>Object.fromEntries(cols.map((c,i)=>[c,r[i]])))};
+    }catch(_){return null;}
+  }
   function schoolFromRatingCache(row){
     const pref=canonicalPref(row.prefecture),name=String(row.school_name||'').trim(),key=String(row.school_key||schoolKey(name,pref));
     const rating=Number(row.rating),lastDelta=Number(row.last_delta||0),wins=Number(row.wins||0),losses=Number(row.losses||0),draws=Number(row.draws||0);
@@ -445,12 +455,18 @@
   async function loadRatingCache(){
     if(!state.client)return false;
     try{
-      const [metaResp,rows]=await Promise.all([
+      // 一般の閲覧者は GitHub Pages の data/ratings.json を使う（Supabase の通信量を節約）。
+      // 中身が最新の集計（rating_cache_meta.built_at）と一致しないとき・運営者ログイン中は Supabase から読む。
+      const [metaResp,staticCache]=await Promise.all([
         fetchRatingCacheMeta(),
-        fetchRatingCacheRows()
+        state.session?.user?Promise.resolve(null):fetchStaticRatingRows()
       ]);
       if(metaResp.error)throw metaResp.error;
-      if(!metaResp.data||!rows.length)return false;
+      if(!metaResp.data)return false;
+      const staticOk=Boolean(staticCache&&Date.parse(staticCache.built_at)===Date.parse(metaResp.data.built_at)&&staticCache.rows.length);
+      const rows=staticOk?staticCache.rows:await fetchRatingCacheRows();
+      state.ratingCacheSource=staticOk?'static':'supabase';
+      if(!rows.length)return false;
       const schools=rows.map(schoolFromRatingCache).sort((a,b)=>(a.allRank||999999)-(b.allRank||999999)||a.name.localeCompare(b.name,'ja'));
       const map=new Map(schools.map(x=>[x.key,x]));
       const publicSchools=schools.filter(s=>s.publicRank!==null&&s.rating>=PUBLIC_RATING_MIN).sort((a,b)=>(a.publicRank||999999)-(b.publicRank||999999));
@@ -1311,11 +1327,31 @@
     const left={key:a,score:Number(m.score_a)},right={key:b,score:Number(m.score_b)};const sides=a<=b?[left,right]:[right,left];
     return [String(m.date||''),sides[0].key,sides[0].score,sides[1].key,sides[1].score].join('|');
   }
+  // 片方の学校だけで見た署名（日付・学校・自校得点・相手得点）。相手校の表記違いによる重複を見つけるのに使う
+  function sideSignatures(match){
+    const m=normalizeMatch(match);
+    return [[schoolKey(m.team_a,m.pref_a),m.score_a,m.score_b],[schoolKey(m.team_b,m.pref_b),m.score_b,m.score_a]].map(([k,f,a])=>[String(m.date||''),k,Number(f),Number(a)].join('|'));
+  }
   function findDuplicateGroups(matches=state.matches){
     const groups=new Map();for(const m of matches){const sig=duplicateSignature(m);if(!groups.has(sig))groups.set(sig,[]);groups.get(sig).push(m);}
-    return [...groups.values()].filter(g=>g.length>1).sort((a,b)=>String(b[0]?.date||'').localeCompare(String(a[0]?.date||'')));
+    const exact=[...groups.values()].filter(g=>g.length>1);
+    const inExact=new Set(exact.flat().map(m=>String(m.id)));
+    // 同じ日に同じ学校が同じ得点で2試合ある＝相手校の表記違いの可能性
+    const side=new Map();for(const m of matches){for(const sig of sideSignatures(m)){if(!side.has(sig))side.set(sig,[]);side.get(sig).push(m);}}
+    const near=[],seen=new Set();
+    for(const g of side.values()){
+      const uniq=[...new Map(g.map(m=>[String(m.id),m])).values()];
+      if(uniq.length<2||uniq.every(m=>inExact.has(String(m.id))))continue;
+      const key=uniq.map(m=>String(m.id)).sort().join(',');if(seen.has(key))continue;seen.add(key);
+      uniq.near=true;near.push(uniq);
+    }
+    return [...exact,...near].sort((a,b)=>String(b[0]?.date||'').localeCompare(String(a[0]?.date||'')));
   }
-  function findDuplicateForPayload(payload,excludeId=''){const sig=duplicateSignature(payload);return state.matches.find(m=>String(m.id)!==String(excludeId||'')&&duplicateSignature(m)===sig)||null;}
+  function findDuplicateForPayload(payload,excludeId=''){
+    const sig=duplicateSignature(payload),sides=new Set(sideSignatures(payload));
+    const others=state.matches.filter(m=>String(m.id)!==String(excludeId||''));
+    return others.find(m=>duplicateSignature(m)===sig)||others.find(m=>sideSignatures(m).some(x=>sides.has(x)))||null;
+  }
   function duplicateQuality(m){return (m.source_url?8:0)+(m.stage?3:0)+(m.tournament_type?3:0)+(m.k!==null&&m.k!==''?2:0)+(m.tournament_original&&m.tournament_original!==canonicalTournament(m.tournament_original)?0:1);}
   function duplicateKeeper(group){return [...group].sort((a,b)=>duplicateQuality(b)-duplicateQuality(a)||String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id).localeCompare(String(b.id)))[0];}
   function syncDuplicateSelectionState(){
@@ -1327,7 +1363,7 @@
   function renderDuplicateMergeList(){
     if(!els.duplicateMergeList)return;
     if(!state.duplicateGroups.length){els.duplicateMergeList.innerHTML='<div class="empty">重複候補はありません。</div>';if(els.duplicateSelectAll){els.duplicateSelectAll.checked=false;els.duplicateSelectAll.indeterminate=false;els.duplicateSelectAll.disabled=true;}if(els.duplicateMergeButton)els.duplicateMergeButton.disabled=true;return;}
-    els.duplicateMergeList.innerHTML=state.duplicateGroups.map((group,i)=>{const keep=duplicateKeeper(group);return `<label class="duplicate-group"><input class="js-merge-duplicate" type="checkbox" data-index="${i}"><span><strong>${escapeHtml(group[0].date)} ${escapeHtml(group[0].team_a_display||group[0].team_a)} ${group[0].score_a}-${group[0].score_b} ${escapeHtml(group[0].team_b_display||group[0].team_b)}</strong><small>${group.length}件重複 · 残す候補: ${escapeHtml(keep.tournament)}${keep.source_url?' · 出典あり':''}</small>${group.map(m=>`<code>${escapeHtml(m.tournament)} / ${escapeHtml(m.stage||'—')} / ${escapeHtml(String(m.id))}</code>`).join('')}</span></label>`;}).join('');
+    els.duplicateMergeList.innerHTML=state.duplicateGroups.map((group,i)=>{const keep=duplicateKeeper(group);return `<label class="duplicate-group"><input class="js-merge-duplicate" type="checkbox" data-index="${i}"><span><strong>${escapeHtml(group[0].date)} ${escapeHtml(group[0].team_a_display||group[0].team_a)} ${group[0].score_a}-${group[0].score_b} ${escapeHtml(group[0].team_b_display||group[0].team_b)}</strong><small>${group.near?'相手校の表記違いの可能性 · ':''}${group.length}件重複 · 残す候補: ${escapeHtml(keep.tournament)}${keep.source_url?' · 出典あり':''}</small>${group.map(m=>`<code>${group.near?`${escapeHtml(m.team_a_display||m.team_a)} ${m.score_a}-${m.score_b} ${escapeHtml(m.team_b_display||m.team_b)} / `:''}${escapeHtml(m.tournament)} / ${escapeHtml(m.stage||'—')} / ${escapeHtml(String(m.id))}</code>`).join('')}</span></label>`;}).join('');
     syncDuplicateSelectionState();
   }
   function updateDuplicateStatus(){
