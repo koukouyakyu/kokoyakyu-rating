@@ -1,15 +1,15 @@
 # 高校野球レーティング：サイトの公開
-# ・GitHub にファイルをアップロードしたとき
-# ・毎日 午前3時17分（日本時間）
-# ・Actions 画面の「Run workflow」ボタンを押したとき
-# に、学校別ページなどを作り直して GitHub Pages に公開します。
+# ・GitHub にファイルをアップロードしたとき … 必ず作り直して公開
+# ・毎時17分（自動）… Supabase のデータが前回の公開から変わっていたときだけ作り直して公開
+# ・Actions 画面の「Run workflow」ボタンを押したとき … 必ず作り直して公開
+# 管理画面でレーティングを再計算すると、1時間以内に学校別ページなどへ反映されます。
 name: サイトを生成して公開
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 18 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: データが変わったか確認
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            node build-static.mjs --check
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
