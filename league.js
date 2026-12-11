@@ -1,4 +1,4 @@
-/* league simulator rev45 - shared rating cache / minimal loading */
+/* league simulator rev46 - shared rating cache / shared Supabase client and settings / minimal loading */
 (() => {
   'use strict';
 
@@ -131,14 +131,15 @@
     const nav = document.querySelector('.nav');
     if(!nav || document.querySelector('[data-league-nav]')) return;
     const link = document.createElement('a');
-    link.href = '#league-simulator'; link.dataset.leagueNav = '1'; link.textContent = 'リーグ編成';
+    // 公開設定を読むまでは隠しておく（非公開のときに一瞬表示されないように）。表示は renderLeague が切り替える
+    link.href = '#league-simulator'; link.dataset.leagueNav = '1'; link.textContent = 'リーグ編成'; link.className = 'hidden';
     const method = nav.querySelector('a[href="#method"]'); nav.insertBefore(link, method || null);
   }
 
   function injectSection(){
     if(document.getElementById('league-simulator')) return;
     const section = document.createElement('section');
-    section.id = 'league-simulator'; section.className = 'section wrap';
+    section.id = 'league-simulator'; section.className = 'section wrap hidden';
     section.innerHTML = `
       <div class="section-head"><div><p class="eyebrow">LEAGUE BUILDER</p><h2 id="leagueTitle">リーグ編成シミュレーター</h2></div><p class="section-copy">参加地域とRating範囲を指定し、現在のRating順で各部へ自動編成します。全国順位も同時に表示します。</p></div>
       <div class="league-simulator-card">
@@ -230,7 +231,9 @@
   }
   function setMessage(text,isError=false){const e=els();if(!e.leagueAdminMessage)return;e.leagueAdminMessage.textContent=text||'';e.leagueAdminMessage.style.color=isError?'#a12622':'';}
   async function loadSettings(){
-    const {data,error}=await state.client.from('site_settings').select('*').eq('id',1).maybeSingle();
+    // app.js が同じ設定を読んでいれば、その結果を使う（Supabase への同じ問い合わせを1回にする）
+    const shared=window.KOKOYAKYU_SITE_SETTINGS_REQUEST;
+    const {data,error}=shared?await shared:await state.client.from('site_settings').select('*').eq('id',1).maybeSingle();
     if(error){console.warn('league settings unavailable',error);state.settings={public_league_simulator:false,league_simulator_config:cloneConfig(DEFAULT_CONFIG)};state.config=cloneConfig(DEFAULT_CONFIG);setMessage('リーグ設定を読み込めません。先に upgrade-rev40-league-simulator.sql を実行してください。',true);return;}
     state.settings=data||{};state.config=currentConfig();
   }
@@ -282,7 +285,8 @@
   async function refreshAuth(){const {data}=await state.client.auth.getSession();state.session=data?.session||null;syncAdminForm();renderLeague();}
   async function init(){
     if(state.initialized)return;state.initialized=true;if(!window.supabase?.createClient||!cfg.supabaseUrl||!cfg.supabasePublishableKey)return;
-    injectStyles();injectNav();injectSection();state.client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{detectSessionInUrl:false}});bindEvents();window.addEventListener('kokoyakyu:ratings-ready',()=>{const shared=sharedRatingSchools();if(shared){state.schools=shared;renderLeague();}},{passive:true});await Promise.all([loadSettings(),loadSchools(),refreshAuth()]);syncAdminForm();renderLeague();state.client.auth.onAuthStateChange((_event,session)=>{state.session=session;syncAdminForm();renderLeague();});
+    // app.js の Supabase 接続を共有する（ログイン状態も同じになり、接続を2つ作らない）。app.js の接続が無いときだけ自分で作る
+    injectStyles();injectNav();injectSection();state.client=window.KOKOYAKYU_SUPABASE||window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{detectSessionInUrl:false}});bindEvents();window.addEventListener('kokoyakyu:ratings-ready',()=>{const shared=sharedRatingSchools();if(shared){state.schools=shared;renderLeague();}},{passive:true});await Promise.all([loadSettings(),loadSchools(),refreshAuth()]);syncAdminForm();renderLeague();state.client.auth.onAuthStateChange((_event,session)=>{state.session=session;syncAdminForm();renderLeague();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

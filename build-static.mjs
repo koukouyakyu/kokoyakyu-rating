@@ -6,15 +6,21 @@
 //
 // 生成するもの
 //   data/ratings.json              … トップページのランキング用のレーティング一覧
-//   data/matches.json              … 学校詳細の「履歴を読み込む」用の全試合データ（matches-meta.json は照合用）
+//   data/schools/<ID>.json         … 学校ごとの全試合とレーティング推移（学校詳細をすぐ表示するため。ID は rating-core.js の schoolDetailPath）
+//   data/matches.json              … 順位推移・過去のランキングなど用の全試合データ（matches-meta.json は照合用）
 //   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ
 //   prefectures/…/index.html       … 都道府県別の一覧
 //   senbatsu/index.html            … 地区別のレーティング上位校（センバツ選考前の参考）
 //   sitemap.xml
+//
+// レーティングの計算は rating-core.js（app.js と共通）で行います。
 
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
+import './rating-core.js';
 
+const RC = globalThis.KokoyakyuRatingCore;
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const OUT = path.join(ROOT, '_site');
 const SITE = 'https://koukouyakyu.github.io/kokoyakyu-rating/';
@@ -44,47 +50,23 @@ const AUTUMN_TYPES = new Set(['autumn_qualifier', 'autumn_regional', 'meiji_jing
 const RATING_COLUMNS = ['school_key','school_name','prefecture','rating','last_delta','wins','losses','draws','form','is_joint','all_rank','public_rank','pref_rank','first_game_date','last_game_date','active_last_year'];
 const MATCH_COLUMNS = ['id','date','tournament','tournament_type','stage','team_a','pref_a','score_a','team_b','pref_b','score_b','k','source_url','created_at'];
 
-// ---------- app.js と同じ名前の正規化 ----------
-const canonicalPref = p => { p = String(p ?? '').trim(); if (p === '東東京' || p === '西東京') return '東京'; if (p === '北北海道' || p === '南北海道') return '北海道'; return p; };
-const normalizeSearchText = v => String(v ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-const lookupKey = (pref, name) => `${canonicalPref(String(pref ?? '').trim())}||${normalizeSearchText(name)}`;
-function normalizeJointName(name) {
-  const raw = String(name ?? '').trim().replace(/[／]/g, '/').replace(/[･・]/g, '・').replace(/\s+/g, ' ');
-  const parts = raw.split(/\s*(?:・|\/|＆|&|、|,|\+|・)\s*/).filter(Boolean);
-  if (parts.length < 2) return { name: raw, isJoint: false, members: [raw] };
-  const sorted = [...new Set(parts)].sort((a, b) => a.localeCompare(b, 'ja'));
-  return { name: sorted.join('・'), isJoint: true, members: sorted };
-}
-const schoolKey = (name, pref) => `${encodeURIComponent(canonicalPref(pref))}::${encodeURIComponent(normalizeJointName(name).name)}`;
-function buildNameResolver(masters, variants) {
-  const byId = new Map(), map = new Map();
-  for (const m of masters) {
-    byId.set(String(m.id), m);
-    const display = String(m.display_name || m.official_name || '').trim();
-    if (!display) continue;
-    for (const n of [m.display_name, m.official_name]) {
-      const k = lookupKey(m.prefecture, n);
-      if (n && !k.endsWith('||') && !map.has(k)) map.set(k, display);
-    }
-  }
-  for (const v of variants) {
-    const m = byId.get(String(v.school_id || ''));
-    const display = m ? String(m.display_name || m.official_name || '').trim() : '';
-    const alias = String(v.name || '').trim();
-    if (!alias || !display) continue;
-    const k = lookupKey(v.prefecture, alias);
-    if (!k.endsWith('||') && !map.has(k)) map.set(k, display);
-  }
-  const single = (name, pref) => map.get(lookupKey(pref, name)) || String(name ?? '').trim();
-  return (name, pref) => {
-    const raw = String(name ?? '').trim();
-    const direct = map.get(lookupKey(pref, raw));
-    if (direct) return direct;
-    const j = normalizeJointName(raw);
-    if (!j.isJoint) return j.name;
-    return [...new Set(j.members.map(p => single(p, pref)))].sort((a, b) => a.localeCompare(b, 'ja')).join('・');
+const canonicalPref = RC.canonicalPref;
+
+// ---------- レーティング計算（rating-core.js。app.js と同じ計算） ----------
+// data: loadData() の戻り値。config.js の設定・大会別K値・新チーム継承率・学校名辞書をそろえて計算する
+function computeRatings(data) {
+  const rcfg = RC.ratingConfig(data.appConfig);
+  const kSettings = RC.kSettingsFromRows(data.kRows);
+  const nameMap = RC.buildSchoolNameMap(data.masters || [], data.variants || []);
+  const ctx = {
+    initial: rcfg.initial, divisor: rcfg.divisor, defaultK: rcfg.defaultK, publicMin: rcfg.publicMin,
+    kForType: type => RC.kForType(type, kSettings, rcfg.defaultK),
+    retentionRate: RC.retentionRateFrom(data.siteSettings?.new_team_retention_rate ?? 0.5),
+    resolveTeamIdentity: (name, pref) => RC.resolveTeamIdentity(nameMap, name, pref),
   };
+  return { ctx, rcfg, result: RC.buildRatings(data.matches, ctx) };
 }
+
 function buildTournamentNamer(rows) {
   const key = (y, n) => `${String(y ?? '').trim()}||${String(n ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ')}`;
   const map = new Map();
@@ -98,10 +80,17 @@ function buildTournamentNamer(rows) {
 // ---------- データ取得 ----------
 function readConfig() {
   const src = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
-  const url = src.match(/supabaseUrl:\s*"([^"]+)"/)?.[1];
-  const key = src.match(/supabasePublishableKey:\s*\n?\s*"([^"]+)"/)?.[1];
+  // config.js をそのまま実行して window.APP_CONFIG を読む（レーティング計算の基本値も使うため）
+  let app = null;
+  try {
+    const sandbox = { window: {} };
+    vm.runInNewContext(src, sandbox, { filename: 'config.js', timeout: 1000 });
+    app = sandbox.window.APP_CONFIG || null;
+  } catch (e) { console.warn('config.js を実行できなかったため、接続情報だけを読み取ります:', e.message); }
+  const url = app?.supabaseUrl || src.match(/supabaseUrl:\s*"([^"]+)"/)?.[1];
+  const key = app?.supabasePublishableKey || src.match(/supabasePublishableKey:\s*\n?\s*"([^"]+)"/)?.[1];
   if (!url || !key) throw new Error('config.js から Supabase の接続情報を読めませんでした');
-  return { url, key };
+  return { url, key, app };
 }
 async function fetchAll(cfg, table, select, order) {
   const rows = [];
@@ -114,16 +103,27 @@ async function fetchAll(cfg, table, select, order) {
   }
   return rows;
 }
+// 無くても計算できる設定（読めなければ app.js と同じく初期値で計算する）
+async function fetchOptional(cfg, table, select, order) {
+  try { return await fetchAll(cfg, table, select, order); }
+  catch (e) { console.warn(`${table} を読めないため初期値で計算します:`, e.message); return []; }
+}
 async function loadData(cfg) {
-  const [meta, ratings, matches, masters, variants, tAliases] = await Promise.all([
+  const [meta, ratings, matches, masters, variants, tAliases, kRows, siteRows] = await Promise.all([
     fetchAll(cfg, 'rating_cache_meta', '*', 'id.asc'),
     fetchAll(cfg, 'rating_current', RATING_COLUMNS.join(','), 'all_rank.asc'),
     fetchAll(cfg, 'matches', MATCH_COLUMNS.join(','), 'date.asc,created_at.asc,id.asc'),
-    fetchAll(cfg, 'school_name_master', 'id,prefecture,official_name,display_name', 'id.asc'),
-    fetchAll(cfg, 'school_name_variants', 'id,school_id,prefecture,name', 'id.asc'),
+    // 学校名辞書は app.js と同じ並び順で読む（同じ名前が複数の学校に登録されているとき、どちらを優先するかをそろえる）
+    fetchAll(cfg, 'school_name_master', 'id,prefecture,official_name,display_name', 'prefecture.asc,display_name.asc,id.asc'),
+    fetchAll(cfg, 'school_name_variants', 'id,school_id,prefecture,name', 'prefecture.asc,id.asc'),
     fetchAll(cfg, 'tournament_aliases', 'year,name_1,name_2,name_3,name_4,name_5,name_6,canonical_name', 'year.asc'),
+    fetchOptional(cfg, 'tournament_k_settings', 'type,k', 'type.asc'),
+    fetchOptional(cfg, 'site_settings', '*', 'id.asc'),
   ]);
-  return { meta: meta.find(m => Number(m.id) === 1) || meta[0] || null, ratings, matches, masters, variants, tAliases };
+  return {
+    meta: meta.find(m => Number(m.id) === 1) || meta[0] || null, ratings, matches, masters, variants, tAliases,
+    kRows, siteSettings: siteRows.find(r => Number(r.id) === 1) || null, appConfig: cfg.app,
+  };
 }
 
 // ---------- HTML 部品 ----------
@@ -200,9 +200,9 @@ ${body}
 // ---------- 生成 ----------
 function buildSite(data, log = console.log) {
   const files = new Map(); // 相対パス -> 内容
-  const { meta, ratings, matches, masters, variants, tAliases } = data;
-  const resolve = buildNameResolver(masters, variants);
+  const { meta, ratings, matches, tAliases } = data;
   const tName = buildTournamentNamer(tAliases);
+  const { ctx, rcfg, result: computed } = computeRatings(data);
   const builtAt = meta?.built_at || null;
   const latest = meta?.latest_match_date || matches.at(-1)?.date || '';
   const updated = [builtAt ? `${jaDateTime(builtAt)}更新` : '', latest ? `${jaDate(latest)}の試合まで反映` : ''].filter(Boolean).join('（') + (builtAt && latest ? '）' : '') || '最新';
@@ -221,7 +221,7 @@ function buildSite(data, log = console.log) {
     rows: ratings.map(r => RATING_COLUMNS.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
   }));
 
-  // 2) 学校ごとの試合一覧（app.js と同じく名前を正規化して学校キーにまとめる）
+  // 2) 学校ごとの試合一覧（rating-core.js で計算した結果を、公開中のレーティング一覧の学校に結びつける）
   const schools = ratings.map(r => ({
     key: r.school_key, name: String(r.school_name), pref: canonicalPref(r.prefecture), rating: Number(r.rating),
     delta: Number(r.last_delta || 0), wins: Number(r.wins || 0), losses: Number(r.losses || 0), draws: Number(r.draws || 0),
@@ -229,19 +229,38 @@ function buildSite(data, log = console.log) {
     lastGame: r.last_game_date, games: [],
   }));
   const byKey = new Map(schools.map(s => [s.key, s]));
-  let unmatched = 0;
-  for (const m of matches) {
-    if (!m.date || !m.team_a || !m.team_b || !m.pref_a || !m.pref_b) continue;
-    const a = byKey.get(schoolKey(resolve(m.team_a, m.pref_a), m.pref_a));
-    const b = byKey.get(schoolKey(resolve(m.team_b, m.pref_b), m.pref_b));
-    if (!a || !b) { unmatched++; continue; }
-    const sa = Number(m.score_a), sb = Number(m.score_b);
-    const ra = sa > sb ? 'W' : sa < sb ? 'L' : 'D', rb = ra === 'W' ? 'L' : ra === 'L' ? 'W' : 'D';
-    const base = { date: m.date, tournament: tName(m.tournament, m.date), type: m.tournament_type, stage: m.stage || '', source: m.source_url || '' };
-    a.games.push({ ...base, result: ra, opp: b, scored: sa, allowed: sb });
-    b.games.push({ ...base, result: rb, opp: a, scored: sb, allowed: sa });
+  const unmatchedMatches = new Set();
+  for (const c of computed.schools) {
+    const s = byKey.get(c.key);
+    for (const g of c.games) {
+      const m = g.match, opp = byKey.get(g.opponentKey);
+      if (!s || !opp) { unmatchedMatches.add(m); continue; }
+      s.games.push({ date: m.date, tournament: tName(m.tournament_original, m.date), type: m.tournament_type, stage: m.stage, source: m.source_url || '', result: g.result, opp, scored: g.scored, allowed: g.allowed });
+    }
   }
+  const unmatched = unmatchedMatches.size;
   log(`学校 ${schools.length}校 / 試合 ${matches.length}件 / 学校を特定できなかった試合 ${unmatched}件`);
+
+  // 2b) 学校別の詳細データ（学校詳細・戦績を探す で、全試合を読み込まずにすぐ表示するため）
+  //     計算結果が公開中のレーティング（rating_current）と一致した学校だけ作る。合わない学校は従来どおり全試合を読み込んで表示する
+  const rowByKey = new Map(ratings.map(r => [r.school_key, r]));
+  const detailFiles = new Map(); // ファイル名 -> 学校キー（別の学校と同じファイル名になったら、どちらも作らない）
+  let detailMismatch = 0;
+  for (const c of computed.schools) {
+    const r = rowByKey.get(c.key);
+    const same = r && Math.abs(c.rating - Number(r.rating)) < 1e-3 && c.wins === Number(r.wins || 0) && c.losses === Number(r.losses || 0) && c.draws === Number(r.draws || 0);
+    if (!same) { detailMismatch++; continue; }
+    const file = RC.schoolDetailPath(c.key);
+    if (detailFiles.has(file)) { files.delete(file); detailFiles.set(file, null); continue; }
+    detailFiles.set(file, c.key);
+    // レーティング1500未満の学校は、サイトの表示と同じく推移を載せない（ランキングの値 data/ratings.json と同じ丸めで判定）
+    const includeRatings = round4(r.rating) >= rcfg.publicMin;
+    files.set(file, JSON.stringify(RC.packSchoolDetail(c, { builtAt, includeRatings, ctx })));
+  }
+  const detailCount = [...detailFiles.values()].filter(Boolean).length;
+  const detailCollided = [...detailFiles.values()].filter(v => v === null).length;
+  log(`学校別データ ${detailCount}校（計算結果が公開中のレーティングと合わず省略 ${detailMismatch}校${detailCollided ? ` / ファイル名の重複で省略 ${detailCollided}件` : ''}）`);
+  if (ratings.length && detailCount < ratings.length * 0.9) log('※ 多くの学校で計算結果が合いません。rating-core.js の計算と、管理画面の「高速表示キャッシュ」の更新状況を確認してください。');
 
   const isPublic = s => !s.isJoint && s.publicRank && s.rating >= PUBLIC_MIN;
   const publicSchools = schools.filter(isPublic).sort((x, y) => x.publicRank - y.publicRank);
@@ -420,7 +439,10 @@ async function main() {
   const fixtureIdx = process.argv.indexOf('--fixture');
   let data;
   try {
-    data = fixtureIdx > 0 ? JSON.parse(fs.readFileSync(process.argv[fixtureIdx + 1], 'utf8')) : await loadData(readConfig());
+    if (fixtureIdx > 0) {
+      data = JSON.parse(fs.readFileSync(process.argv[fixtureIdx + 1], 'utf8'));
+      if (data.appConfig === undefined) { try { data.appConfig = readConfig().app; } catch { data.appConfig = null; } }
+    } else data = await loadData(readConfig());
   } catch (e) {
     // 手動の更新（push）ではデータが取れなくてもサイト本体は公開する。定期実行では失敗させ、前回の公開内容を残す。
     if (process.env.GITHUB_EVENT_NAME === 'push') { console.warn('データ取得に失敗したため、生成ページなしで公開します:', e.message); addAnalytics(OUT); return; }
@@ -432,7 +454,7 @@ async function main() {
   console.log(`アクセス解析のコードを ${addAnalytics(OUT)} ページに追加`);
 }
 
-export { buildSite, buildNameResolver, schoolKey };
+export { buildSite, computeRatings, loadData, readConfig };
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   main().catch(e => { console.error(e); process.exit(1); });
 }
