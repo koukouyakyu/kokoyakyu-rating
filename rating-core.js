@@ -1,0 +1,353 @@
+/*
+  高校野球レーティング - レーティング計算の共通部品
+
+  サイト本体（app.js）と、GitHub Actions のページ生成（build-static.mjs）の両方がこのファイルの計算を使います。
+  計算方法（K値・期待値・新チーム移行・学校名の読み替えなど）を変えるときは、このファイルを直してください。
+  app.js と build-static.mjs の両方に同じ変更が反映されます。
+
+  使い方
+  - ブラウザ：index.html で app.js より前に読み込み、window.KokoyakyuRatingCore から使う
+  - Node.js ：import './rating-core.js' の後、globalThis.KokoyakyuRatingCore から使う
+*/
+(function (root) {
+  'use strict';
+
+  // 大会区分（大会タグ）と、管理画面で未設定のときのK値
+  const TOURNAMENT_TYPES = Object.freeze({
+    autumn_qualifier: {label:'秋季大会予選', k:25},
+    autumn_regional: {label:'秋季大会地区大会', k:35},
+    meiji_jingu: {label:'明治神宮大会', k:50},
+    spring_koshien_early: {label:'春の甲子園 1回戦〜準々決勝', k:50},
+    spring_koshien_final: {label:'春の甲子園 準決勝・決勝', k:60},
+    spring_qualifier: {label:'春季大会予選', k:25},
+    spring_regional: {label:'春季大会地区大会', k:35},
+    summer_qualifier: {label:'夏の甲子園予選', k:25},
+    summer_main_early: {label:'夏の甲子園本戦 1回戦〜準々決勝', k:50},
+    summer_main_final: {label:'夏の甲子園本戦 準決勝・決勝', k:60},
+    kokuspo: {label:'国民スポーツ大会', k:35}
+  });
+  const DEFAULT_K_SETTINGS = Object.freeze(Object.fromEntries(
+    Object.entries(TOURNAMENT_TYPES).map(([type,meta])=>[type,meta.k])
+  ));
+  const AUTUMN_TYPES = ['autumn_qualifier','autumn_regional','meiji_jingu'];
+  const SUMMER_TYPES = ['summer_qualifier','summer_main_early','summer_main_final'];
+  const SPRING_SUMMER_TYPES = ['spring_koshien_early','spring_koshien_final','spring_qualifier','spring_regional','summer_qualifier','summer_main_early','summer_main_final'];
+
+  // ---------- 設定 ----------
+  // config.js（window.APP_CONFIG）から計算の基本値を読む
+  function ratingConfig(appConfig){
+    const cfg = appConfig || {};
+    const defaultK = Number(cfg.rating?.defaultK ?? 20);
+    return {
+      initial: Number(cfg.rating?.initial ?? 1500),
+      divisor: Number(cfg.rating?.divisor ?? 600),
+      defaultK: defaultK === 10 ? 20 : defaultK,
+      tournamentK: cfg.rating?.tournamentK || {},
+      publicMin: Number(cfg.publicRatingMin ?? 1500)
+    };
+  }
+  // Supabase の tournament_k_settings の行から、大会区分ごとのK値を作る
+  function kSettingsFromRows(rows){
+    const next = {...DEFAULT_K_SETTINGS};
+    for(const row of (rows || [])){
+      if(TOURNAMENT_TYPES[row.type]){
+        const n = Number(row.k);
+        if(Number.isFinite(n) && n > 0) next[row.type] = n;
+      }
+    }
+    return next;
+  }
+  function kForType(type, kSettings, defaultK){
+    const n = Number(kSettings?.[type]);
+    return Number.isFinite(n) && n > 0 ? n : Number(TOURNAMENT_TYPES[type]?.k ?? defaultK);
+  }
+  // 新チーム移行時の継承率（site_settings.new_team_retention_rate）。0〜1以外は50%
+  function retentionRateFrom(value){
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 && n <= 1 ? n : 0.5;
+  }
+
+  // ---------- 名前の正規化 ----------
+  function normalizeSearchText(v){return String(v??'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();}
+  function normalizeJointName(name){
+    const raw=String(name??'').trim().replace(/[／]/g,'/').replace(/[･・]/g,'・').replace(/\s+/g,' ');
+    const parts=raw.split(/\s*(?:・|\/|＆|&|、|,|\+|・)\s*/).filter(Boolean);
+    if(parts.length<2) return {name:raw,isJoint:false,members:[raw]};
+    const sorted=[...new Set(parts)].sort((a,b)=>a.localeCompare(b,'ja'));
+    return {name:sorted.join('・'),isJoint:true,members:sorted};
+  }
+  function canonicalPref(pref){const p=String(pref??'').trim();if(p==='東東京'||p==='西東京')return '東京';if(p==='北北海道'||p==='南北海道')return '北海道';return p;}
+  function canonicalTournament(name){
+    const raw=String(name??'').normalize('NFKC').trim().replace(/\s+/g,' '),t=raw.replace(/\s+/g,'');
+    if(!raw)return '';
+    if(/明治神宮(?:野球)?大会/.test(t))return '明治神宮大会';
+    if(/国民スポーツ大会|国スポ|国民体育大会|国体/.test(t))return '国民スポーツ大会';
+    if(/選抜高等学校野球大会|選抜高校野球大会|センバツ|春の甲子園/.test(t))return '春の甲子園';
+    if(/夏の甲子園/.test(t))return '夏の甲子園';
+    const summerNational=t.replace(/^第\d+回/,'');
+    if(/^全国(?:高等学校|高校)野球選手権大会$/.test(summerNational))return '夏の甲子園';
+    return raw;
+  }
+  function schoolKey(name,pref){const c=normalizeJointName(name);return `${encodeURIComponent(canonicalPref(pref))}::${encodeURIComponent(c.name)}`;}
+
+  // ---------- 学校名の別名辞書（school_name_master / school_name_variants） ----------
+  function schoolNameLookupKey(pref,name){return `${canonicalPref(String(pref??'').trim())}||${normalizeSearchText(name)}`;}
+  function schoolTargetFromMaster(master){
+    return master?{master_id:String(master.id),prefecture:canonicalPref(String(master.prefecture??'').trim()),primary_name:String(master.display_name||master.official_name||'').trim(),display_name:String(master.display_name||master.official_name||'').trim()}:null;
+  }
+  // 「都道府県||名前」→ 統一名 の対応表。先に登録された名前を優先する（app.js の読み込み順と同じ順で渡すこと）
+  // aliases は school_name_variants の行（name）か、旧 school_aliases の行（alias_name / canonical_name）
+  function buildSchoolNameMap(masters,aliases){
+    const map=new Map(),byId=new Map();
+    for(const master of (masters||[])){
+      byId.set(String(master.id),master);
+      const target=schoolTargetFromMaster(master);if(!target)continue;
+      for(const name of [master.display_name,master.official_name]){
+        const key=schoolNameLookupKey(master.prefecture,name);if(name&&key&&!key.endsWith('||')&&!map.has(key))map.set(key,target);
+      }
+    }
+    for(const a of (aliases||[])){
+      const master=byId.get(String(a.school_id||''));
+      const target=schoolTargetFromMaster(master)||{master_id:null,prefecture:canonicalPref(String(a.prefecture??'').trim()),primary_name:String(a.canonical_name||'').trim(),display_name:String(a.canonical_name||'').trim()};
+      const alias=String(a.alias_name||a.name||'').trim();if(!alias)continue;
+      const key=schoolNameLookupKey(a.prefecture,alias);if(!key||key.endsWith('||'))continue;
+      if(!map.has(key))map.set(key,target);
+    }
+    return map;
+  }
+  function resolveSingleSchoolIdentity(nameMap,name,pref){
+    const raw=String(name??'').trim(),target=nameMap?.get(schoolNameLookupKey(pref,raw));
+    return target?{name:target.display_name||raw,officialName:target.primary_name||null,masterId:target.master_id||null,matched:true}:{name:raw,officialName:null,masterId:null,matched:false};
+  }
+  // 学校名を統一名へ読み替える。合同チーム（A・B）は各校を読み替えてから並べ直す
+  function resolveTeamIdentity(nameMap,name,pref){
+    const raw=String(name??'').trim(),direct=resolveSingleSchoolIdentity(nameMap,raw,pref);if(direct.matched)return {...direct,isJoint:false};
+    const joint=normalizeJointName(raw);if(!joint.isJoint)return {name:joint.name,officialName:null,masterId:null,matched:false,isJoint:false};
+    const parts=joint.members.map(part=>resolveSingleSchoolIdentity(nameMap,part,pref).name),sorted=[...new Set(parts)].sort((a,b)=>a.localeCompare(b,'ja'));
+    return {name:sorted.join('・'),officialName:null,masterId:null,matched:parts.some((x,i)=>x!==joint.members[i]),isJoint:true};
+  }
+
+  // ---------- 大会区分とK値 ----------
+  function isKoshienFinalStage(stage){const s=String(stage||'').normalize('NFKC').replace(/\s+/g,'');return /準決勝/.test(s)||(/決勝/.test(s)&&!/準々決勝/.test(s));}
+  // 大会タグが無い古い試合は、大会名から区分を推定する
+  function inferTournamentTypeLegacy(match){
+    const raw=`${match.tournament_original||match.tournament||''} ${match.stage||''}`;
+    const t=raw.normalize('NFKC').replace(/\s+/g,'');
+    if(/国民スポーツ|国スポ|国体|国民体育/.test(t)) return 'kokuspo';
+    if(/明治神宮/.test(t)) return 'meiji_jingu';
+    if(/春の甲子園|選抜|センバツ/.test(t)) return isKoshienFinalStage(match.stage)?'spring_koshien_final':'spring_koshien_early';
+    if(/(?:^|年)夏甲子園|夏の甲子園/.test(t) && !/予選|地方大会|支部大会|県大会|府大会|都大会/.test(t)) return isKoshienFinalStage(match.stage)?'summer_main_final':'summer_main_early';
+    const summerNational=t.replace(/^第\d+回/,'');
+    if(/^全国(?:高等学校|高校)野球選手権大会$/.test(summerNational)) return isKoshienFinalStage(match.stage)?'summer_main_final':'summer_main_early';
+    const regionalPattern=/(?:東北|関東|北信越|東海|近畿|中国|四国|九州)(?:地区)?(?:高等学校野球)?大会|地区大会/;
+    const explicitQualifier=/予選|地方大会|支部大会|県大会|府大会|都大会/;
+    if(/秋季|秋/.test(t)){
+      if(explicitQualifier.test(t)) return 'autumn_qualifier';
+      if(regionalPattern.test(t)) return 'autumn_regional';
+      if(/北海道(?:高等学校野球)?大会/.test(t)&&!/(?:北北海道|南北海道|支部|予選)/.test(t)) return 'autumn_regional';
+      return 'autumn_qualifier';
+    }
+    if(/春季/.test(t)){
+      if(explicitQualifier.test(t)) return 'spring_qualifier';
+      if(regionalPattern.test(t)) return 'spring_regional';
+      if(/北海道(?:高等学校野球)?大会/.test(t)&&!/(?:北北海道|南北海道|支部|予選)/.test(t)) return 'spring_regional';
+      return 'spring_qualifier';
+    }
+    if(/全国(?:高等学校|高校)野球選手権|選手権大会|東東京大会|西東京大会|北北海道大会|南北海道大会|(?:^|年)夏/.test(t)) return 'summer_qualifier';
+    return null;
+  }
+  function effectiveTournamentType(match){
+    return TOURNAMENT_TYPES[match?.tournament_type]?match.tournament_type:inferTournamentTypeLegacy(match||{});
+  }
+  // 試合ごとのK値。手動K（match.k）があれば優先し、無ければ大会区分から決める
+  function inferK(match,ctx){
+    const direct=Number(match.k); if(Number.isFinite(direct)&&direct>0) return direct;
+    const type=TOURNAMENT_TYPES[match.tournament_type]?match.tournament_type:inferTournamentTypeLegacy(match);
+    return type?ctx.kForType(type):ctx.defaultK;
+  }
+  function isAutumnType(type){return AUTUMN_TYPES.includes(type);}
+  function isSummerType(type){return SUMMER_TYPES.includes(type);}
+  function expectation(a,b,divisor){return 1/(1+Math.pow(10,-(a-b)/divisor));}
+
+  // ---------- 新チーム移行（平均回帰） ----------
+  function transitionTargetYearBeforeMatch(match){
+    const type=effectiveTournamentType(match);
+    const year=Number(String(match?.date||'').slice(0,4));
+    if(!Number.isInteger(year)||year<1900||year>2100||!type)return null;
+    if(AUTUMN_TYPES.includes(type))return year;
+    if(SPRING_SUMMER_TYPES.includes(type))return year-1;
+    return null;
+  }
+  function applyTransitionCount(school,count,ctx){
+    const transitions=Math.max(0,Number(count)||0);
+    if(!school||!transitions)return 0;
+    school.rating=ctx.initial+(school.rating-ctx.initial)*Math.pow(ctx.retentionRate,transitions);
+    return transitions;
+  }
+  function applyMissingTransitionsBeforeMatch(school,match,ctx){
+    if(!school)return 0;
+    const targetYear=transitionTargetYearBeforeMatch(match);
+    if(targetYear===null)return 0;
+    if(school.lastTransitionYear===null){school.lastTransitionYear=targetYear;return 0;}
+    if(targetYear<=school.lastTransitionYear)return 0;
+    const transitions=targetYear-school.lastTransitionYear;
+    applyTransitionCount(school,transitions,ctx);
+    school.lastTransitionYear=targetYear;
+    return transitions;
+  }
+  function applySummerTransitionAfterMatch(school,year,ctx){
+    if(!school||!Number.isInteger(year))return 0;
+    if(school.lastTransitionYear===null){
+      school.lastTransitionYear=year-1;
+    }
+    if(year<=school.lastTransitionYear)return 0;
+    const transitions=year-school.lastTransitionYear;
+    applyTransitionCount(school,transitions,ctx);
+    school.lastTransitionYear=year;
+    return transitions;
+  }
+
+  // ---------- 試合の正規化と並び順 ----------
+  // resolveTeam(name, pref) は学校名を統一名へ読み替える関数（resolveTeamIdentity と同じ戻り値）
+  function normalizeMatch(m,resolveTeam){
+    const prefA=canonicalPref(String(m.pref_a??'').trim()),prefB=canonicalPref(String(m.pref_b??'').trim());
+    const rawA=String(m.team_a??'').trim(),rawB=String(m.team_b??'').trim();
+    const a=resolveTeam(rawA,prefA),b=resolveTeam(rawB,prefB),tournamentOriginal=String(m.tournament??'').trim();
+    const tournamentType=String(m.tournament_type??'').trim();
+    return {...m,team_a:a.name,team_b:b.name,team_a_display:rawA,team_b_display:rawB,team_a_official:a.officialName||null,team_b_official:b.officialName||null,joint_a:a.isJoint,joint_b:b.isJoint,pref_a:prefA,pref_b:prefB,tournament_original:tournamentOriginal,tournament:canonicalTournament(tournamentOriginal),tournament_type:TOURNAMENT_TYPES[tournamentType]?tournamentType:null,stage:String(m.stage??'').trim(),score_a:Number(m.score_a),score_b:Number(m.score_b),k:m.k===null||m.k===''?null:Number(m.k)};
+  }
+  function compareMatches(a,b){return String(a.date).localeCompare(String(b.date))||String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id||'').localeCompare(String(b.id||''));}
+  function getOrCreateSchool(map,name,pref,isJoint,initial){const key=schoolKey(name,pref);if(!map.has(key)){map.set(key,{key,name:normalizeJointName(name).name,pref:canonicalPref(pref),rating:initial,lastDelta:0,wins:0,losses:0,draws:0,history:[],games:[],isJoint:Boolean(isJoint),areas:new Set([String(pref||'').trim()]),lastTransitionYear:null,autumnSeasonYears:new Set()});}else if(isJoint){map.get(key).isJoint=true;}return map.get(key);}
+  function addSchoolArea(school,pref,tournament){
+    if(!school)return;const p=String(pref||'').trim(),t=String(tournament||'').replace(/\s+/g,'');
+    if(p)school.areas.add(p);
+    if(/東京/.test(p)||/東京/.test(t)){school.areas.add('東京');if(/西東京/.test(p)||/西東京/.test(t))school.areas.add('西東京');if(/東東京/.test(p)||/東東京/.test(t))school.areas.add('東東京');}
+    if(/北海道/.test(p)||/北海道/.test(t)){school.areas.add('北海道');if(/南北海道/.test(p)||/南北海道/.test(t))school.areas.add('南北海道');if(/北北海道/.test(p)||/北北海道/.test(t))school.areas.add('北北海道');}
+  }
+
+  // ---------- レーティング計算 ----------
+  // raw：試合の配列（Supabase の matches の行）
+  // ctx：{ initial, divisor, defaultK, publicMin, kForType(type), retentionRate, resolveTeamIdentity(name, pref) }
+  function buildRatings(raw,ctx){
+    const map=new Map(), matches=raw.map(m=>normalizeMatch(m,ctx.resolveTeamIdentity)).sort(compareMatches);
+    const lastSummerIndex=new Map();
+    matches.forEach((m,index)=>{
+      const type=effectiveTournamentType(m),year=Number(String(m.date||'').slice(0,4));
+      if(!isSummerType(type)||!Number.isInteger(year))return;
+      if(m.team_a&&m.pref_a)lastSummerIndex.set(`${schoolKey(m.team_a,m.pref_a)}|${year}`,index);
+      if(m.team_b&&m.pref_b)lastSummerIndex.set(`${schoolKey(m.team_b,m.pref_b)}|${year}`,index);
+    });
+    for(let matchIndex=0;matchIndex<matches.length;matchIndex++){
+      const m=matches[matchIndex];
+      if(!m.date||!m.team_a||!m.team_b||!m.pref_a||!m.pref_b||!Number.isFinite(m.score_a)||!Number.isFinite(m.score_b))continue;
+      const a=getOrCreateSchool(map,m.team_a,m.pref_a,m.joint_a,ctx.initial),b=getOrCreateSchool(map,m.team_b,m.pref_b,m.joint_b,ctx.initial);
+      addSchoolArea(a,m.pref_a,m.tournament);addSchoolArea(b,m.pref_b,m.tournament);
+      const type=effectiveTournamentType(m),year=Number(String(m.date||'').slice(0,4));
+      const autumnYear=isAutumnType(type)&&Number.isInteger(year)?year:null;
+      const autumnFirstA=autumnYear!==null&&!a.autumnSeasonYears.has(autumnYear);
+      const autumnFirstB=autumnYear!==null&&!b.autumnSeasonYears.has(autumnYear);
+      if(autumnFirstA)a.autumnSeasonYears.add(autumnYear);
+      if(autumnFirstB)b.autumnSeasonYears.add(autumnYear);
+
+      const preRegressionFromA=a.rating,preRegressionFromB=b.rating;
+      const preTransitionsA=applyMissingTransitionsBeforeMatch(a,m,ctx),preTransitionsB=applyMissingTransitionsBeforeMatch(b,m,ctx);
+      const preRegressionToA=a.rating,preRegressionToB=b.rating;
+
+      const beforeA=a.rating,beforeB=b.rating,eA=expectation(beforeA,beforeB,ctx.divisor); let rA=.5,rB=.5,cA='D',cB='D';
+      if(m.score_a>m.score_b){rA=1;rB=0;cA='W';cB='L';a.wins++;b.losses++;}else if(m.score_a<m.score_b){rA=0;rB=1;cA='L';cB='W';a.losses++;b.wins++;}else{a.draws++;b.draws++;}
+      const k=inferK(m,ctx),dA=k*(rA-eA),dB=k*(rB-(1-eA)); a.rating+=dA;b.rating+=dB;a.lastDelta=dA;b.lastDelta=dB;
+      const matchAfterA=a.rating,matchAfterB=b.rating;
+
+      const lastSummerA=isSummerType(type)&&Number.isInteger(year)&&lastSummerIndex.get(`${a.key}|${year}`)===matchIndex;
+      const lastSummerB=isSummerType(type)&&Number.isInteger(year)&&lastSummerIndex.get(`${b.key}|${year}`)===matchIndex;
+      const postRegressionFromA=a.rating,postRegressionFromB=b.rating;
+      const postTransitionsA=lastSummerA?applySummerTransitionAfterMatch(a,year,ctx):0;
+      const postTransitionsB=lastSummerB?applySummerTransitionAfterMatch(b,year,ctx):0;
+      const postRegressionToA=a.rating,postRegressionToB=b.rating;
+
+      const transitionCountA=preTransitionsA+postTransitionsA,transitionCountB=preTransitionsB+postTransitionsB;
+      const gameNumberA=a.games.length+1,gameNumberB=b.games.length+1;
+      if(preTransitionsA>0)a.history.push({date:m.date,rating:preRegressionToA,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:preTransitionsA,regressionFrom:preRegressionFromA,regressionTo:preRegressionToA,regressionTiming:'before_match',gameNumber:a.games.length,tournamentType:type});
+      if(preTransitionsB>0)b.history.push({date:m.date,rating:preRegressionToB,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:preTransitionsB,regressionFrom:preRegressionFromB,regressionTo:preRegressionToB,regressionTiming:'before_match',gameNumber:b.games.length,tournamentType:type});
+      a.history.push({date:m.date,rating:matchAfterA,delta:dA,opponent:b.name,matchId:m.id,eventType:'match',newTeamTransitions:0,matchAfter:matchAfterA,isAutumnFirstGame:autumnFirstA,tournamentType:type,gameNumber:gameNumberA});
+      b.history.push({date:m.date,rating:matchAfterB,delta:dB,opponent:a.name,matchId:m.id,eventType:'match',newTeamTransitions:0,matchAfter:matchAfterB,isAutumnFirstGame:autumnFirstB,tournamentType:type,gameNumber:gameNumberB});
+      if(postTransitionsA>0)a.history.push({date:m.date,rating:postRegressionToA,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:postTransitionsA,regressionFrom:postRegressionFromA,regressionTo:postRegressionToA,regressionTiming:'after_summer_final',gameNumber:gameNumberA,tournamentType:type});
+      if(postTransitionsB>0)b.history.push({date:m.date,rating:postRegressionToB,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:postTransitionsB,regressionFrom:postRegressionFromB,regressionTo:postRegressionToB,regressionTiming:'after_summer_final',gameNumber:gameNumberB,tournamentType:type});
+      a.games.push({match:m,result:cA,opponent:b.name,opponentPref:b.pref,opponentKey:b.key,scored:m.score_a,allowed:m.score_b,before:beforeA,matchAfter:matchAfterA,after:matchAfterA,delta:dA,newTeamTransitions:transitionCountA,preNewTeamTransitions:preTransitionsA,postNewTeamTransitions:postTransitionsA,regressionFrom:transitionCountA?(preTransitionsA?preRegressionFromA:postRegressionFromA):null,regressionTo:transitionCountA?(postTransitionsA?postRegressionToA:preRegressionToA):null,isAutumnFirstGame:autumnFirstA});
+      b.games.push({match:m,result:cB,opponent:a.name,opponentPref:a.pref,opponentKey:a.key,scored:m.score_b,allowed:m.score_a,before:beforeB,matchAfter:matchAfterB,after:matchAfterB,delta:dB,newTeamTransitions:transitionCountB,preNewTeamTransitions:preTransitionsB,postNewTeamTransitions:postTransitionsB,regressionFrom:transitionCountB?(preTransitionsB?preRegressionFromB:postRegressionFromB):null,regressionTo:transitionCountB?(postTransitionsB?postRegressionToB:preRegressionToB):null,isAutumnFirstGame:autumnFirstB});
+    }
+    const schools=[...map.values()].sort((x,y)=>y.rating-x.rating||x.name.localeCompare(y.name,'ja'));
+    schools.forEach((s,i)=>{s.allRank=i+1;s.form=s.games.slice(-5).map(g=>g.result).join('');s.firstGameDate=s.history[0]?.date||null;});
+    const byPref=new Map();for(const school of schools){if(school.isJoint)continue;if(!byPref.has(school.pref))byPref.set(school.pref,[]);byPref.get(school.pref).push(school);}
+    for(const group of byPref.values())group.sort((a,b)=>b.rating-a.rating||a.name.localeCompare(b.name,'ja')).forEach((school,i)=>school.prefRank=i+1);
+    const publicSchools=schools.filter(s=>s.rating>=ctx.publicMin);
+    publicSchools.forEach((s,i)=>s.publicRank=i+1);
+    schools.forEach(s=>{s.rank=s.publicRank??null;});
+    return {matches,map,schools,publicSchools};
+  }
+
+  // ---------- 学校別の詳細データ（data/schools/*.json） ----------
+  // 学校ページを開いたとき、全試合（数MB）を読み込まずに、その学校の試合とレーティング推移だけを読むためのファイル。
+  // build-static.mjs が作り、app.js が読む。ファイル名は学校キーから決まる短い文字列。
+  const DETAIL_VERSION = 1;
+  // 53ビットの文字列ハッシュ（cyrb53）。ブラウザでも Node.js でも同じ値になる
+  function hashString(str,seed=0){
+    let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;
+    for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677);}
+    h1=Math.imul(h1^(h1>>>16),2246822507);h1^=Math.imul(h2^(h2>>>13),3266489909);
+    h2=Math.imul(h2^(h2>>>16),2246822507);h2^=Math.imul(h1^(h1>>>13),3266489909);
+    return 4294967296*(2097151&h2)+(h1>>>0);
+  }
+  function schoolDetailPath(key){return `data/schools/${hashString(String(key)).toString(36)}.json`;}
+  // レーティングの値は丸めずに入れる（全試合から計算したときと同じ表示になるように）
+  const num=v=>(v===null||v===undefined||!Number.isFinite(Number(v)))?null:Number(v);
+  // 1試合1行の配列にする。並び：
+  //   0日付 1大会名 2ラウンド 3大会区分 4K値 5出典URL 6結果(W/L/D) 7相手校 8相手の都道府県 9自校得点 10相手得点 11秋の初戦(1/0)
+  //   （レーティング公開校のみ）12試合前 13試合後 14増減 15試合前の世代交代回数 16その前の値 17試合後の世代交代回数 18回帰後の値
+  function packSchoolDetail(school,{builtAt,includeRatings,ctx}){
+    const games=school.games.map(g=>{
+      const m=g.match,row=[m.date,m.tournament||'',m.stage||'',effectiveTournamentType(m)||'',inferK(m,ctx),m.source_url||'',g.result,g.opponent,g.opponentPref,g.scored,g.allowed,g.isAutumnFirstGame?1:0];
+      if(includeRatings){
+        const pre=Number(g.preNewTeamTransitions)||0,post=Number(g.postNewTeamTransitions)||0;
+        row.push(num(g.before),num(g.matchAfter),num(g.delta),pre,pre?num(g.regressionFrom):null,post,post?num(g.regressionTo):null);
+      }
+      return row;
+    });
+    return {v:DETAIL_VERSION,key:school.key,built_at:builtAt,ratings:includeRatings?1:0,games};
+  }
+  // packSchoolDetail の逆。buildRatings と同じ形の games / history を作る（中身が合わなければ null）
+  function unpackSchoolDetail(json,{key,builtAt}={}){
+    if(!json||json.v!==DETAIL_VERSION||!Array.isArray(json.games))return null;
+    if(key!==undefined&&json.key!==key)return null;
+    if(builtAt!==undefined&&Date.parse(json.built_at)!==Date.parse(builtAt))return null;
+    const withRatings=json.ratings===1,games=[],history=[];
+    for(const row of json.games){
+      if(!Array.isArray(row)||row.length<12)return null;
+      const [date,tournament,stage,type,k,sourceUrl,result,opponent,opponentPref,scored,allowed,autumnFirst]=row;
+      const match={date,tournament,tournament_original:tournament,stage,tournament_type:type||null,k,source_url:sourceUrl||null};
+      const game={match,result,opponent,opponentPref,opponentKey:schoolKey(opponent,opponentPref),scored,allowed,isAutumnFirstGame:autumnFirst===1};
+      if(withRatings){
+        const [before,matchAfter,delta,pre,preFrom,post,postTo]=row.slice(12);
+        const gameNumber=games.length+1,transitions=(pre||0)+(post||0);
+        if(pre>0)history.push({date,rating:before,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:pre,regressionFrom:preFrom,regressionTo:before,regressionTiming:'before_match',gameNumber:games.length,tournamentType:type||null});
+        history.push({date,rating:matchAfter,delta,opponent,matchId:null,eventType:'match',newTeamTransitions:0,matchAfter,isAutumnFirstGame:autumnFirst===1,tournamentType:type||null,gameNumber});
+        if(post>0)history.push({date,rating:postTo,delta:0,opponent:null,matchId:null,eventType:'regression',newTeamTransitions:post,regressionFrom:matchAfter,regressionTo:postTo,regressionTiming:'after_summer_final',gameNumber,tournamentType:type||null});
+        Object.assign(game,{before,matchAfter,after:matchAfter,delta,newTeamTransitions:transitions,preNewTeamTransitions:pre||0,postNewTeamTransitions:post||0,regressionFrom:transitions?(pre?preFrom:matchAfter):null,regressionTo:transitions?(post?postTo:before):null});
+      }
+      games.push(game);
+    }
+    return {games,history,withRatings};
+  }
+
+  const api = Object.freeze({
+    TOURNAMENT_TYPES, DEFAULT_K_SETTINGS, AUTUMN_TYPES, SUMMER_TYPES,
+    ratingConfig, kSettingsFromRows, kForType, retentionRateFrom,
+    normalizeSearchText, normalizeJointName, canonicalPref, canonicalTournament, schoolKey,
+    schoolNameLookupKey, schoolTargetFromMaster, buildSchoolNameMap, resolveTeamIdentity,
+    isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation,
+    normalizeMatch, compareMatches, buildRatings,
+    hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail
+  });
+  root.KokoyakyuRatingCore = api;
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
