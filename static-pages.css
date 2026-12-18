@@ -42,3 +42,12 @@
 }
 /* 404 ページのリンク一覧 */
 .static-links { margin: 0; padding-left: 1.2em; line-height: 2; }
+/* 表：狭い画面では一部の列を隠し、その内容を学校名などの下に出す（表を横にスクロールしなくても読めるように） */
+.static-narrow-only, .static-narrow-inline { display: none; }
+@media (max-width: 720px) {
+  .static-page .table-card table { min-width: 0; }
+  .static-table .static-wide { display: none; }
+  .static-table .static-narrow-only { display: block; }
+  .static-table .static-narrow-inline { display: inline; }
+  .static-table td.static-school, .static-table td.static-opp { white-space: normal; }
+}
