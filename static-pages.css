@@ -51,3 +51,9 @@
   .static-table .static-narrow-inline { display: inline; }
   .static-table td.static-school, .static-table td.static-opp { white-space: normal; }
 }
+/* 地区別上位校：秋の成績（優勝した大会を目立たせる） */
+.static-table td.static-autumn { white-space: normal; min-width: 15em; }
+.static-table .static-autumn strong { color: var(--ivy); }
+.static-table .static-sub.static-autumn { color: var(--ink); font-size: .82em; }
+/* 学校ページ：よく対戦する相手 */
+.static-rivals td strong { font-variant-numeric: tabular-nums; }
