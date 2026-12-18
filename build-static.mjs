@@ -214,7 +214,7 @@ function tournamentResults(games) {
 // JavaScript の読み込み前・検索エンジン向けに、ランキング上位20校と集計値を HTML に入れておく（app.js が同じ内容で描き直す）。
 // 運営者が非公開にした機能は最初から隠しておく（app.js が設定を読み込むまでの間だけ見えてしまうのを防ぐ）。
 // 書き込む場所が見つからない部分は、何もせずにそのまま残す。
-function prerenderIndex(html, { ratings, meta, settings, latest }, log = console.log) {
+function prerenderIndex(html, { ratings, meta, settings, latest, senbatsuSeason }, log = console.log) {
   let out = html;
   const missing = [];
   const set = (label, re, fn) => { if (re.test(out)) out = out.replace(re, fn); else missing.push(label); };
@@ -226,13 +226,11 @@ function prerenderIndex(html, { ratings, meta, settings, latest }, log = console
   });
   // 2) 集計値
   const num = v => Number(v || 0).toLocaleString('ja-JP');
-  const prefCount = new Set(ratings.filter(r => !r.is_joint).map(r => canonicalPref(r.prefecture)).filter(Boolean)).size;
   if (meta) {
     set('dataStatus', /(<strong id="dataStatus">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.match_count)}試合${meta.is_dirty ? '（集計を更新中）' : ''}${b}`);
     set('matchCount', /(<strong id="matchCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.match_count)}${b}`);
     set('schoolCount', /(<strong id="schoolCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.active_school_count)}${b}`);
   }
-  set('prefCount', /(<strong id="prefCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(prefCount)}${b}`);
   if (latest) set('latestMatchDate', /(<strong id="latestMatchDate">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${esc(latest)}${b}`);
   // 3) ランキング上位20校（app.js の renderRanking と同じ HTML。学校名は学校ページへのリンク）
   if (visible('ranking')) {
@@ -264,6 +262,8 @@ function prerenderIndex(html, { ratings, meta, settings, latest }, log = console
       if (latest) set('rankingFootnote', /(<p class="footnote" id="rankingFootnote">)(<\/p>)/, (m, a, b) => `${a}${esc(latest)} 全試合終了時点のランキング（全国）：${num(total)}校を掲載（レーティング${PUBLIC_MIN}以上）。${b}`);
     }
   }
+  // 4) 冒頭の「地区別上位校」へのリンクに、対象の秋の年を入れる（地区別上位校のページの見出しと同じ年）
+  if (senbatsuSeason) set('heroSenbatsuLink', /(<a id="heroSenbatsuLink"[^>]*>)[^<]*(<\/a>)/, (m, a, b) => `${a}${senbatsuSeason}年秋 地区別上位校（センバツ${senbatsuSeason + 1}の参考）${b}`);
   if (missing.length) log(`※ index.html に書き込めなかった部分：${missing.join('、')}（index.html の該当部分の書き方を確認してください）`);
   return out;
 }
@@ -366,7 +366,9 @@ function buildSite(data, log = console.log, options = {}) {
     columns: ratingColumns,
     rows: ratings.map(r => ratingColumns.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
   }));
-  if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest }, log));
+  // 地区別上位校の対象の秋（秋の大会の試合がある最後の年）。トップページのリンクと地区別上位校のページで使う
+  const senbatsuSeason = matches.reduce((y, m) => AUTUMN_TYPES.has(m.tournament_type) ? Math.max(y, Number(String(m.date).slice(0, 4)) || 0) : y, 0);
+  if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest, senbatsuSeason }, log));
 
   // 2) 学校ごとの試合一覧（rating-core.js で計算した結果を、公開中のレーティング一覧の学校に結びつける）
   const schools = ratings.map(r => ({
@@ -462,15 +464,15 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-section">
       <h2>最近の試合</h2>
       <div class="table-card"><table class="static-table">
-        <thead><tr><th>日付</th><th>結果</th><th>対戦相手</th><th>スコア</th><th>大会</th></tr></thead>
-        <tbody>${recent.map(g => `<tr><td>${esc(g.date.slice(5).replace('-', '/'))}<span class="static-year">${esc(g.date.slice(0, 4))}</span></td><td class="match-result-${g.result}">${MARK[g.result]}</td><td class="static-opp">${oppLink(g.opp, rel)}<span class="static-sub">${esc(g.opp.pref)}</span></td><td>${g.scored} - ${g.allowed}</td><td class="static-tournament">${esc(g.tournament)} ${esc(g.stage)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">試合がありません</td></tr>'}</tbody>
+        <thead><tr><th>日付</th><th>結果</th><th>対戦相手</th><th>スコア</th><th class="static-wide">大会</th></tr></thead>
+        <tbody>${recent.map(g => `<tr><td>${esc(g.date.slice(5).replace('-', '/'))}<span class="static-year">${esc(g.date.slice(0, 4))}</span></td><td class="match-result-${g.result}">${MARK[g.result]}</td><td class="static-opp">${oppLink(g.opp, rel)}<span class="static-sub">${esc(g.opp.pref)}<span class="static-narrow-inline"> · ${esc(g.tournament)} ${esc(g.stage)}</span></span></td><td>${g.scored} - ${g.allowed}</td><td class="static-tournament static-wide">${esc(g.tournament)} ${esc(g.stage)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">試合がありません</td></tr>'}</tbody>
       </table></div>
     </section>
     <section class="static-section">
       <h2>${esc(s.pref)}のレーティング順位（前後の学校）</h2>
       <div class="table-card"><table class="static-table">
         <thead><tr><th>${prefScope(s.pref)}順位</th><th>学校</th><th>レーティング</th><th>全国順位</th></tr></thead>
-        <tbody>${neighbors.map(n => `<tr${n === s ? ' class="is-current"' : ''}><td>${n.prefRank ?? '—'}</td><td>${n === s ? esc(n.name) : oppLink(n, rel)}</td><td>${fmt(n.rating)}</td><td>${n.publicRank}位</td></tr>`).join('')}</tbody>
+        <tbody>${neighbors.map(n => `<tr${n === s ? ' class="is-current"' : ''}><td>${n.prefRank ?? '—'}</td><td class="static-school">${n === s ? esc(n.name) : oppLink(n, rel)}</td><td>${fmt(n.rating)}</td><td>${n.publicRank}位</td></tr>`).join('')}</tbody>
       </table></div>
       <p><a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}の全校を見る</a></p>
     </section>`;
@@ -494,8 +496,8 @@ function buildSite(data, log = console.log, options = {}) {
       <p class="muted">${esc(pref)}で2021年夏以降に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
     </section>
     <div class="table-card"><table class="static-table">
-      <thead><tr><th>${prefScope(pref)}順位</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>戦績</th><th>直近5試合</th></tr></thead>
-      <tbody>${pub.map(s => `<tr><td>${s.prefRank ?? '—'}</td><td><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a></td><td>${fmt(s.rating)}</td><td>${s.publicRank}位</td><td>${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}</td><td class="form-marks">${marks(s.form)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">掲載対象の学校がありません</td></tr>'}</tbody>
+      <thead><tr><th>${prefScope(pref)}順位</th><th>学校</th><th>レーティング</th><th class="static-wide">全国順位</th><th class="static-wide">戦績</th><th>直近5試合</th></tr></thead>
+      <tbody>${pub.map(s => { const rec = `${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}`; return `<tr><td>${s.prefRank ?? '—'}</td><td class="static-school"><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a><span class="static-sub static-narrow-only">全国${s.publicRank}位 · ${rec}</span></td><td>${fmt(s.rating)}</td><td class="static-wide">${s.publicRank}位</td><td class="static-wide">${rec}</td><td class="form-marks">${marks(s.form)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">掲載対象の学校がありません</td></tr>'}</tbody>
     </table></div>
     <p class="footnote">直近5試合：○勝ち・●負け・△引き分け（右端が最新）。${PUBLIC_MIN}未満の学校の試合結果は、<a href="${rel}#schools">トップページの「戦績を探す」</a>で見られます。</p>`;
     const top = pub.slice(0, 3).map(s => s.name).join('、');
@@ -514,7 +516,7 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-hero"><p class="eyebrow">PREFECTURES</p><h1>都道府県別の高校野球レーティング</h1><p class="muted">都道府県を選ぶと、その都道府県の学校をレーティング順に見られます。</p></section>
     <div class="table-card"><table class="static-table">
       <thead><tr><th>都道府県</th><th>県内1位</th><th>レーティング</th><th>掲載校数</th></tr></thead>
-      <tbody>${PREFS.map(p => { const pub = byPref.get(p).filter(isPublic); const t = pub[0]; return `<tr><td><a href="${rel}${prefPath(p)}">${esc(p)}</a></td><td>${t ? `<a href="${rel}${schoolPath(t)}">${esc(t.name)}</a>` : '—'}</td><td>${t ? fmt(t.rating) : '—'}</td><td>${pub.length}校</td></tr>`; }).join('')}</tbody>
+      <tbody>${PREFS.map(p => { const pub = byPref.get(p).filter(isPublic); const t = pub[0]; return `<tr><td><a href="${rel}${prefPath(p)}">${esc(p)}</a></td><td class="static-school">${t ? `<a href="${rel}${schoolPath(t)}">${esc(t.name)}</a>` : '—'}</td><td>${t ? fmt(t.rating) : '—'}</td><td>${pub.length}校</td></tr>`; }).join('')}</tbody>
     </table></div>`;
     files.set('prefectures/index.html', page({ rel, title: '都道府県別の高校野球レーティング | 高校野球レーティング', description: '47都道府県それぞれの高校野球チームを、公式戦の結果から算出したレーティング順に一覧で掲載。', canonical: SITE + 'prefectures/', body, updated, jsonLd: breadcrumbLd([['トップ', SITE], ['都道府県別']]) }));
     urls.push({ loc: SITE + 'prefectures/', priority: '0.8', lastmod: builtDate });
@@ -523,7 +525,7 @@ function buildSite(data, log = console.log, options = {}) {
   // 6) 地区別上位校（センバツ選考前の参考）
   {
     const rel = '../';
-    const season = Math.max(0, ...matches.filter(m => AUTUMN_TYPES.has(m.tournament_type)).map(m => Number(String(m.date).slice(0, 4))));
+    const season = senbatsuSeason;
     const lastAutumn = s => [...s.games].reverse().find(g => AUTUMN_TYPES.has(g.type) && Number(String(g.date).slice(0, 4)) === season);
     const shortT = t => String(t || '').replace(/^\d{4}年/, '').trim();
     const sections = SENBATSU_REGIONS.map(([region, prefs]) => {
@@ -532,8 +534,8 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-section">
       <h2>${esc(region)}地区</h2>
       <div class="table-card"><table class="static-table">
-        <thead><tr><th>順</th><th>学校</th><th>レーティング</th><th>全国順位</th><th>秋の最終戦</th></tr></thead>
-        <tbody>${list.map((s, i) => { const g = lastAutumn(s); return `<tr><td>${i + 1}</td><td><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a>（${esc(s.pref)}）</td><td>${fmt(s.rating)}</td><td>${s.publicRank}位</td><td>${esc(shortT(g.tournament))} ${esc(g.stage)} <span class="match-result-${g.result}">${MARK[g.result]}</span> ${esc(g.opp.name)} ${g.scored}-${g.allowed}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">該当校がありません</td></tr>'}</tbody>
+        <thead><tr><th>順</th><th>学校</th><th>レーティング</th><th class="static-wide">全国順位</th><th class="static-wide">秋の最終戦</th></tr></thead>
+        <tbody>${list.map((s, i) => { const g = lastAutumn(s); const last = `${esc(shortT(g.tournament))} ${esc(g.stage)} <span class="match-result-${g.result}">${MARK[g.result]}</span> ${esc(g.opp.name)} ${g.scored}-${g.allowed}`; return `<tr><td>${i + 1}</td><td class="static-school"><a href="${rel}${schoolPath(s)}">${esc(s.name)}</a>（${esc(s.pref)}）<span class="static-sub static-narrow-only">秋の最終戦：${last}</span></td><td>${fmt(s.rating)}<span class="static-sub static-narrow-only">全国${s.publicRank}位</span></td><td class="static-wide">${s.publicRank}位</td><td class="static-wide">${last}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">該当校がありません</td></tr>'}</tbody>
       </table></div>
     </section>`;
     }).join('');

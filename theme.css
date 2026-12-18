@@ -382,3 +382,47 @@ footer { background: none; }
 /* シミュレーターの大会選択 */
 .sim-grid select { width: 100%; }
 
+
+/* ---------- rev50（2026-12-19）：冒頭を短く・集計は3項目・誤りの報告は折りたたむ ---------- */
+/* 冒頭：説明1文と、ほかのページへのリンクだけ。ランキングを最初の画面に入れる */
+.hero-slim { padding: 28px 0 18px; }
+.hero-slim .hero-intro { max-width: 42em; margin: 0; font-size: clamp(1.02rem, 1.6vw, 1.2rem); line-height: 1.7; }
+.hero-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin-top: 10px; }
+.hero-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.88rem; font-weight: 500; }
+.hero-links a { color: var(--ink); text-decoration: underline; text-decoration-color: #BFC6BF; text-underline-offset: 4px; }
+.hero-links a:hover { text-decoration-color: var(--ink); }
+.hero-status { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.hero-status strong { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 集計：収録試合・出場校・最終試合日の3項目を横一列に */
+.summary-strip.summary-strip-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary-strip.summary-strip-3 > div:nth-child(3) { border-left: 1px solid var(--line); padding-left: 18px; }
+
+/* 学校詳細：誤りの報告は、開いたときだけフォームを出す */
+.public-correction-proposal { padding-top: 12px; }
+.public-correction-details > summary { cursor: pointer; padding: 4px 0; }
+.public-correction-summary-title { font-family: var(--serif); font-size: 1rem; font-weight: 700; }
+.public-correction-summary-note { margin-left: 0.75em; color: var(--muted); font-size: 0.8rem; }
+.public-correction-details > summary:hover .public-correction-summary-title { text-decoration: underline; text-underline-offset: 3px; }
+.public-correction-details[open] > summary { margin-bottom: 10px; }
+
+/* シミュレーター：過去の公式戦での対戦 */
+.sim-h2h { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sim-h2h-title { margin: 0 0 4px; font-size: 1rem; }
+.sim-h2h-summary { margin: 0 0 8px; }
+.sim-h2h-summary strong { font-family: var(--serif); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.sim-h2h-list { margin: 0; padding: 0; list-style: none; }
+.sim-h2h-list li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.sim-h2h-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sim-h2h-score { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sim-h2h-tournament { color: var(--muted); }
+
+@media (max-width: 640px) {
+  .hero-slim { padding: 16px 0 12px; }
+  .hero-slim .hero-intro { font-size: 0.95rem; }
+  .hero-links { gap: 2px 14px; font-size: 0.84rem; }
+  #ranking .summary-strip.summary-strip-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #ranking .summary-strip.summary-strip-3 > div { border-top: 0; }
+  #ranking .summary-strip.summary-strip-3 > div + div { border-left: 1px solid var(--line); padding-left: 10px; }
+  #ranking .summary-strip.summary-strip-3 strong { font-size: 1.02rem; }
+}

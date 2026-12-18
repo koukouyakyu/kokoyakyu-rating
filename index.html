@@ -33,8 +33,8 @@
   <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261218-1" />
-  <link rel="stylesheet" href="theme.css?v=20261218-1" />
+  <link rel="stylesheet" href="styles.css?v=20261219-1" />
+  <link rel="stylesheet" href="theme.css?v=20261219-1" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -65,29 +65,18 @@
   </header>
 
   <main id="mainContent">
-    <section class="hero hero-compact">
-      <div class="wrap hero-grid">
-        <div class="hero-intro-block">
-          <h1 class="sr-only">高校野球レーティング</h1>
-          <p class="hero-intro">
-            全国の高校野球公式戦の結果をもとに学校ごとのレーティングを独自に算出し、全国ランキング・学校別の戦績・順位推移を公開しています。
-          </p>
-          <p class="hero-note">
-            大会や地域をまたいだ試合結果を同じ基準で積み重ね、各校の現在の実力の目安を数値で確認できます。
-          </p>
-          <div class="hero-actions">
-            <a class="btn primary" href="#ranking">全国ランキングを見る</a>
-            <a class="btn secondary" href="#method">計算方法を見る</a>
-          </div>
-        </div>
-
-        <div class="hero-card">
-          <div class="metric-label">現在の計算設定</div>
-          <div class="formula-mini" id="heroFormula">R' = R + 10 × (W − We)</div>
-          <div class="metric-row"><span>初期レーティング</span><strong id="heroInitial">1500</strong></div>
-          <div class="metric-row"><span>K値（1試合で動く幅）</span><strong id="heroK">大会の格に応じて変動</strong></div>
-          <div class="metric-row"><span>新チーム継承率</span><strong id="heroRetention">50%</strong></div>
-          <div class="metric-row"><span>収録試合</span><strong id="dataStatus">接続中…</strong></div>
+    <!-- 冒頭は短くして、ランキングを最初の画面に入れる（計算の設定は「計算方法」に載せている） -->
+    <section class="hero hero-compact hero-slim">
+      <div class="wrap">
+        <h1 class="sr-only">高校野球レーティング</h1>
+        <p class="hero-intro">全国の高校野球公式戦の結果から、各校の実力の目安となるレーティングを独自に計算し、ランキングと戦績を公開しています。</p>
+        <div class="hero-meta">
+          <nav class="hero-links" aria-label="ほかのページ">
+            <a id="heroSenbatsuLink" href="senbatsu/">地区別上位校（センバツの参考）</a>
+            <a href="prefectures/">都道府県別ランキング</a>
+            <a href="#method">計算方法</a>
+          </nav>
+          <p class="hero-status">収録試合 <strong id="dataStatus">接続中…</strong></p>
         </div>
       </div>
     </section>
@@ -142,10 +131,9 @@
         </div>
       </div>
 
-      <div class="summary-strip">
-        <div><span>登録試合</span><strong id="matchCount">0</strong></div>
-        <div><span>学校数（直近1年出場）</span><strong id="schoolCount">0</strong></div>
-        <div><span>都道府県数</span><strong id="prefCount">0</strong></div>
+      <div class="summary-strip summary-strip-3">
+        <div><span>収録試合</span><strong id="matchCount">0</strong></div>
+        <div><span>出場校（直近1年）</span><strong id="schoolCount">0</strong></div>
         <div><span>最終試合日</span><strong id="latestMatchDate">—</strong></div>
       </div>
 
@@ -301,15 +289,15 @@
           <div id="recentMatches" class="recent-matches-scroll" tabindex="0" aria-label="戦績一覧。最大5試合分の高さでスクロールできます"></div>
 
           <div id="publicCorrectionProposal" class="public-correction-proposal" data-public-subfeature="correction_proposals">
+            <!-- 送るときだけ開く。開くまでは見出し1行だけにして、戦績の下を短くする -->
+            <details id="publicCorrectionDetails" class="public-correction-details">
+            <summary><span class="public-correction-summary-title">誤りを報告する</span><span class="public-correction-summary-note">学校名の重複・試合結果の誤り</span></summary>
             <div class="public-correction-head">
-              <div>
-                <h4>一般からの修正提案</h4>
-                <p class="muted">修正内容を選んで提案できます。同一校の別名提案は同じ都道府県の学校同士だけ、試合結果の誤りは登録済み試合から対象を選択します。</p>
-              </div>
+              <p class="muted">誤りの種類を選んで送ってください。確認のうえ反映します。同じ高校の別名は、同じ都道府県の学校どうしで選べます。試合結果の誤りは、登録済みの試合から対象を選びます。</p>
             </div>
             <form id="schoolMergeProposalForm" class="school-merge-proposal-form">
               <label class="proposal-type-field">
-                修正の種類
+                誤りの種類
                 <select id="schoolMergeProposalType">
                   <option value="same_school_different_names">同じ高校が別の名前で登録されている</option>
                   <option value="match_result">試合結果が間違っている</option>
@@ -357,6 +345,7 @@
               </div>
               <p id="schoolMergeProposalMessage" class="form-message" aria-live="polite"></p>
             </form>
+            </details>
           </div>
         </article>
       </div>
@@ -378,6 +367,7 @@
               <input id="rankCompareSearch" type="search" placeholder="学校名・地域名を入力して検索" aria-label="順位比較する学校を検索" autocomplete="off" />
               <div id="rankCompareSearchResults" class="school-search-results hidden" aria-live="polite"></div>
             </div>
+            <button id="rankCompareAddTop" class="btn secondary small" type="button">全国上位5校を追加</button>
             <span class="muted">最大10校まで追加できます</span>
           </div>
           <div id="rankCompareSelected" class="rank-compare-selected" aria-live="polite"></div>
@@ -448,6 +438,7 @@
             </label>
           </div>
           <div id="simResult" class="sim-result"></div>
+          <div id="simHeadToHead" class="sim-h2h hidden" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -478,7 +469,7 @@
           <article class="method-card">
             <h3>3. 新チームへの移行</h3>
             <div class="formula">R<sub>new</sub> = 1500 + (R<sub>old</sub> − 1500) × 継承率</div>
-            <p id="methodRetentionText">3年生引退後の新チームでは、1500からの差の50%を引き継ぎます。秋に不出場でも、次の公式戦で未反映の世代交代回数をまとめて適用します。</p>
+            <p id="methodRetentionText">3年生が引退して新チームになるときは、1500からの差の50%だけを引き継ぎます。各校の夏の大会の最後の試合を反映した直後に行い、夏の大会に出なかった年の分は、次の公式戦の直前にまとめて行います。</p>
           </article>
 
           <article class="method-card">
@@ -517,7 +508,7 @@
         </article>
         <article class="method-card">
           <h3>誤りを見つけたら</h3>
-          <p>学校名の重複や試合結果の誤りは、学校詳細の「一般からの修正提案」から送ってください。確認のうえ反映します。</p>
+          <p>学校名の重複や試合結果の誤りは、学校詳細の戦績の下にある「誤りを報告する」から送ってください。確認のうえ反映します。</p>
         </article>
         <article class="method-card">
           <h3>免責事項</h3>
@@ -939,7 +930,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
   <script src="rating-core.js?v=20261218-1"></script>
-  <script src="app.js?v=20261218-1"></script>
+  <script src="app.js?v=20261219-1"></script>
   <script src="league.js?v=20261211-47"></script>
 </body>
 </html>
