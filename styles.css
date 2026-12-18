@@ -2543,3 +2543,55 @@ img, svg, canvas { max-width: 100%; }
   #ranking td.ranking-form { font-size: 0; }
   #ranking td.ranking-form span { font-size: 0.8rem; font-weight: 800; margin-right: 2px; }
 }
+
+/* ---------- ランキング：直近1年に試合のある学校のみ・「1年以上試合なし」の印 ---------- */
+.ranking-active-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* 共通の input（width:100%・min-height:44px）や .controls input（min-width:260px）を継承させない */
+.ranking-active-filter input[type="checkbox"] {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 18px;
+  accent-color: var(--accent);
+}
+.inactive-badge {
+  display: inline-block;
+  margin-left: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+/* ---------- シミュレーター：学校名から選ぶ ---------- */
+.sim-pickers { margin-bottom: 14px; }
+.sim-picker { display: grid; gap: 6px; align-content: start; }
+.sim-picker .school-search-wrap { min-width: 0; }
+.sim-picker-note { align-self: end; margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.6; }
+
+/* ---------- 学校詳細：URL の学校が見つからないときの案内 ---------- */
+.school-not-found {
+  margin: 0 0 18px;
+  border-left: 3px solid var(--danger, #9A3B2B);
+  padding: 10px 14px;
+  background: rgba(154, 59, 43, 0.06);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ページが見つかりません | 高校野球レーティング</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#F6F7F4" />
+  <link rel="icon" href="/kokoyakyu-rating/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/kokoyakyu-rating/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="stylesheet" href="/kokoyakyu-rating/styles.css" />
+  <link rel="stylesheet" href="/kokoyakyu-rating/theme.css" />
+  <link rel="stylesheet" href="/kokoyakyu-rating/static-pages.css" />
+  <script>
+    // GitHub Pages は見つからないページでこのファイルを返す（どの階層の URL でも同じ内容なので、パスは / から書く）。
+    // 学校ページ（/kokoyakyu-rating/schools/<都道府県>/<学校>/）が無いとき（学校名の表記が変わった・レーティング1500未満になった など）は、
+    // トップページの学校詳細（#school=…&pref=…）へ移る。見つからない学校なら、トップページが案内と検索結果を表示する。
+    (function () {
+      var base = '/kokoyakyu-rating/', prefix = base + 'schools/';
+      if (location.pathname.indexOf(prefix) !== 0) return;
+      var parts = location.pathname.slice(prefix.length).split('/').filter(Boolean);
+      if (parts.length < 2) return;
+      try {
+        var pref = decodeURIComponent(parts[0]), name = decodeURIComponent(parts[1]);
+        location.replace(base + '#' + new URLSearchParams({ school: name, pref: pref }).toString());
+      } catch (e) { /* URL を読めないときは、この案内ページを表示する */ }
+    })();
+  </script>
+</head>
+<body class="static-page">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand-block"><a href="/kokoyakyu-rating/" class="brand">高校野球レーティング</a></div>
+      <nav class="nav" aria-label="メインナビゲーション">
+        <a href="/kokoyakyu-rating/#ranking">全国ランキング</a>
+        <a href="/kokoyakyu-rating/prefectures/">都道府県別</a>
+        <a href="/kokoyakyu-rating/senbatsu/">地区別上位校</a>
+        <a href="/kokoyakyu-rating/#method">計算方法</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap static-main">
+    <section class="static-hero">
+      <p class="eyebrow">404 NOT FOUND</p>
+      <h1>ページが見つかりません</h1>
+      <p class="muted">URL が変わったか、ページが無くなった可能性があります。次のページからお探しください。</p>
+    </section>
+    <section class="static-section">
+      <h2>ページ一覧</h2>
+      <ul class="static-links">
+        <li><a href="/kokoyakyu-rating/">トップ（全国ランキング）</a></li>
+        <li><a href="/kokoyakyu-rating/#schools">学校を探す（全校の戦績も検索できます）</a></li>
+        <li><a href="/kokoyakyu-rating/prefectures/">都道府県別の高校野球レーティング</a></li>
+        <li><a href="/kokoyakyu-rating/senbatsu/">地区別のレーティング上位校</a></li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <div><strong>高校野球レーティング</strong><br /><span>非公式・独自算出の高校野球データ分析サイト</span></div>
+      <div class="footer-links"><a href="/kokoyakyu-rating/#method">計算方法</a><a href="/kokoyakyu-rating/#about">このサイトについて</a></div>
+    </div>
+  </footer>
+</body>
+</html>
