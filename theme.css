@@ -426,3 +426,25 @@ footer { background: none; }
   #ranking .summary-strip.summary-strip-3 > div + div { border-left: 1px solid var(--line); padding-left: 10px; }
   #ranking .summary-strip.summary-strip-3 strong { font-size: 1.02rem; }
 }
+
+/* ---------- rev51（2026-12-19）：順位推移の空の枠・学校ページへのリンク ---------- */
+/* 順位推移：学校を選ぶまでは、期間の入力とグラフの枠を出さない（app.js が .is-empty を付ける） */
+.rank-compare-card.is-empty .rank-compare-toolbar,
+.rank-compare-card.is-empty .rank-chart-scroll,
+.rank-compare-card.is-empty .rank-compare-legend { display: none; }
+.rank-compare-card.is-empty .rank-compare-selected { margin-bottom: 0; }
+
+/* 学校詳細：学校ページ（大会別の成績・よく対戦する相手）へのリンク */
+.school-page-link { display: inline-block; margin-top: 6px; color: var(--ink); font-size: 0.84rem; font-weight: 500; text-decoration: underline; text-decoration-color: #BFC6BF; text-underline-offset: 4px; }
+.school-page-link:hover { text-decoration-color: var(--ink); }
+.school-page-link.hidden { display: none; }
+
+/* スマホ：縦に並べた欄が、横並び用の flex の幅（280px・240px・140px）を高さとして使い、
+   学校詳細の検索欄と学校の一覧・順位推移の日付欄が縦に大きく伸びていたのを直す */
+@media (max-width: 760px) {
+  .school-picker > .school-search-wrap,
+  .school-picker > select { flex: 0 0 auto; }
+}
+@media (max-width: 640px) {
+  .rank-compare-date-range label { flex: 0 0 auto; }
+}
