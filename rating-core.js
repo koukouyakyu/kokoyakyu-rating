@@ -339,6 +339,55 @@
     return {games,history,withRatings};
   }
 
+  // ---------- 全試合データ（data/matches-compact.json） ----------
+  // 順位推移・過去の日付のランキングなどで使う全試合のファイル。そのまま JSON にすると 25MB を超えるため、
+  // 同じ文字列（日付・大会名・学校名・出典URLなど）を辞書にまとめ、列ごとの番号の配列で持つ（約5分の1になる）。
+  // 行は compareMatches の順（＝計算する順）に並べて書くので、created_at と id は入れない。
+  // unpackMatches は並び順を created_at の代わりに入れるため、読み込んだ側で並べ直しても同じ順になる。
+  // 試合ID は修正提案を送るときだけ使うので、別ファイル（data/match-ids.json。同じ並び）に分ける。
+  const MATCHES_FORMAT = 'matches-compact-1';
+  const MATCH_IDS_FORMAT = 'match-ids-1';
+  // 列名 → 使う辞書の名前（両チームの学校名・都道府県は同じ辞書を使う）
+  const MATCH_DICT_COLUMNS = Object.freeze({date:'date',tournament:'tournament',tournament_type:'tournament_type',stage:'stage',team_a:'team',pref_a:'pref',team_b:'team',pref_b:'pref',source_url:'source_url'});
+  const MATCH_NUMBER_COLUMNS = Object.freeze(['score_a','score_b','k']);
+  // sortedMatches：compareMatches で並べた試合の配列（Supabase の matches の行）
+  function packMatches(sortedMatches,builtAt){
+    const dict={},index={},cols={};
+    for(const name of new Set(Object.values(MATCH_DICT_COLUMNS))){dict[name]=[];index[name]=new Map();}
+    for(const col of [...Object.keys(MATCH_DICT_COLUMNS),...MATCH_NUMBER_COLUMNS])cols[col]=[];
+    // 空欄（null・空文字）は -1
+    const ref=(name,value)=>{
+      if(value===null||value===undefined||value==='')return -1;
+      const s=String(value);let i=index[name].get(s);
+      if(i===undefined){i=dict[name].length;dict[name].push(s);index[name].set(s,i);}
+      return i;
+    };
+    const numberOrNull=v=>(v===null||v===undefined||v==='')?null:Number(v);
+    for(const m of sortedMatches){
+      for(const [col,name] of Object.entries(MATCH_DICT_COLUMNS))cols[col].push(ref(name,m[col]));
+      for(const col of MATCH_NUMBER_COLUMNS)cols[col].push(numberOrNull(m[col]));
+    }
+    return {format:MATCHES_FORMAT,built_at:builtAt??null,match_count:sortedMatches.length,dict,cols};
+  }
+  // packMatches の逆。matches の行と同じ形の配列を返す（形式・時点・件数が合わなければ null）
+  // id は null、created_at は並び順（0埋めの番号）、static_index は data/match-ids.json の位置
+  function unpackMatches(json,{builtAt}={}){
+    if(!json||json.format!==MATCHES_FORMAT||!json.dict||!json.cols)return null;
+    if(builtAt!==undefined&&Date.parse(json.built_at)!==Date.parse(builtAt))return null;
+    const n=Number(json.match_count);if(!Number.isInteger(n)||n<0)return null;
+    const {dict,cols}=json;
+    for(const name of new Set(Object.values(MATCH_DICT_COLUMNS)))if(!Array.isArray(dict[name]))return null;
+    for(const col of [...Object.keys(MATCH_DICT_COLUMNS),...MATCH_NUMBER_COLUMNS])if(!Array.isArray(cols[col])||cols[col].length!==n)return null;
+    const pick=(name,i)=>(Number.isInteger(i)&&i>=0)?(dict[name][i]??null):null;
+    const width=String(Math.max(0,n-1)).length,rows=new Array(n);
+    for(let i=0;i<n;i++){
+      rows[i]={id:null,date:pick('date',cols.date[i]),tournament:pick('tournament',cols.tournament[i]),tournament_type:pick('tournament_type',cols.tournament_type[i]),stage:pick('stage',cols.stage[i]),
+        team_a:pick('team',cols.team_a[i]),pref_a:pick('pref',cols.pref_a[i]),score_a:cols.score_a[i],team_b:pick('team',cols.team_b[i]),pref_b:pick('pref',cols.pref_b[i]),score_b:cols.score_b[i],
+        k:cols.k[i],source_url:pick('source_url',cols.source_url[i]),created_at:String(i).padStart(width,'0'),static_index:i};
+    }
+    return rows;
+  }
+
   const api = Object.freeze({
     TOURNAMENT_TYPES, DEFAULT_K_SETTINGS, AUTUMN_TYPES, SUMMER_TYPES,
     ratingConfig, kSettingsFromRows, kForType, retentionRateFrom,
@@ -346,7 +395,8 @@
     schoolNameLookupKey, schoolTargetFromMaster, buildSchoolNameMap, resolveTeamIdentity,
     isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation,
     normalizeMatch, compareMatches, buildRatings,
-    hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail
+    hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail,
+    MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches
   });
   root.KokoyakyuRatingCore = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;

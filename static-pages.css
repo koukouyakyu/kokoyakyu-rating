@@ -24,3 +24,21 @@
   .static-table th, .static-table td { padding: 9px 6px; font-size: .86rem; }
   .static-table td.static-tournament { min-width: 9em; }
 }
+
+/* 学校ページ：レーティングの推移（build-static.mjs の ratingChartSvg）。線と罫は画面上の太さで描く */
+.static-chart-card { max-width: 820px; }
+.static-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.static-chart .chart-axis { stroke: var(--line); vector-effect: non-scaling-stroke; }
+.static-chart .chart-axis.is-year { stroke-dasharray: 3 4; }
+.static-chart .chart-line { stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.static-chart .chart-label { fill: var(--muted); font-size: 12px; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.static-chart-now { fill: var(--ivy); }
+/* 学校ページ：大会別の成績（優勝した大会を目立たせる） */
+.static-results tr.is-champion td { background: rgba(44, 98, 72, .07); }
+.static-results tr.is-champion strong { color: var(--ivy); }
+@media (max-width: 720px) {
+  /* 横幅に合わせて縮むので、目盛りの文字は大きめに指定する */
+  .static-chart .chart-label { font-size: 23px; stroke-width: 6px; }
+}
+/* 404 ページのリンク一覧 */
+.static-links { margin: 0; padding-left: 1.2em; line-height: 2; }

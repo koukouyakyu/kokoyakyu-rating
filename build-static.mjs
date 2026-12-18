@@ -5,10 +5,12 @@
 //   node build-static.mjs --fixture f.json … 保存済みデータで生成（動作確認用）
 //
 // 生成するもの
-//   data/ratings.json              … トップページのランキング用のレーティング一覧
+//   index.html                     … トップページ（ランキング上位20校と集計値を書き込み、JavaScript を待たずに表示できるようにする）
+//   data/ratings.json              … トップページのランキング用のレーティング一覧（集計の時点・公開設定・K値も入れる）
 //   data/schools/<ID>.json         … 学校ごとの全試合とレーティング推移（学校詳細をすぐ表示するため。ID は rating-core.js の schoolDetailPath）
-//   data/matches.json              … 順位推移・過去のランキングなど用の全試合データ（matches-meta.json は照合用）
-//   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ
+//   data/matches-compact.json      … 順位推移・過去のランキングなど用の全試合データ（rating-core.js の packMatches の形式。matches-meta.json は照合用）
+//   data/match-ids.json            … 全試合データと同じ並びの試合ID（修正提案を送るときだけ読む）
+//   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ（推移グラフ・大会別の成績つき）
 //   prefectures/…/index.html       … 都道府県別の一覧
 //   senbatsu/index.html            … 地区別のレーティング上位校（センバツ選考前の参考）
 //   sitemap.xml
@@ -49,6 +51,9 @@ const AUTUMN_TYPES = new Set(['autumn_qualifier', 'autumn_regional', 'meiji_jing
 // トップページが読むレーティング一覧（app.js の fetchRatingCacheRows と同じ列）
 const RATING_COLUMNS = ['school_key','school_name','prefecture','rating','last_delta','wins','losses','draws','form','is_joint','all_rank','public_rank','pref_rank','first_game_date','last_game_date','active_last_year'];
 const MATCH_COLUMNS = ['id','date','tournament','tournament_type','stage','team_a','pref_a','score_a','team_b','pref_b','score_b','k','source_url','created_at'];
+// data/ratings.json に入れる集計の情報（rating_cache_meta の列。app.js はこれで Supabase を待たずに表示を始める）
+const META_COLUMNS = ['match_count','school_count','active_school_count','first_match_date','latest_match_date','built_at','cache_version','is_dirty'];
+const FONTS_CSS = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap';
 
 const canonicalPref = RC.canonicalPref;
 
@@ -140,8 +145,132 @@ const prefScope = p => p === '北海道' ? '道内' : p === '東京' ? '都内' 
 // 日本時間の「2026年12月7日 11:26」
 const jaDateTime = iso => { const t = Date.parse(iso); if (!Number.isFinite(t)) return ''; const d = new Date(t + 9 * 3600e3); return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 const jaDate = d => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y}年${m}月${dd}日` : '—'; };
+// 日本時間の日付「2026-12-07」（サイトマップの lastmod 用）
+const isoDateJst = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : null; };
+// 構造化データ（JSON-LD）。</script> などで HTML が壊れないよう < を書き換える
+const jsonLdTag = obj => obj ? `\n  <script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>` : '';
+const breadcrumbLd = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, ...(url ? { item: url } : {}) })) });
+const RESULT_WORDS = { W: '勝ち', L: '負け', D: '引き分け' };
+// 直近5試合の ○●△（app.js の formMarks と同じ HTML）
+const formMarksHtml = form => { const list = String(form || '').split('').filter(Boolean); if (!list.length) return '—'; return `<span class="form-marks" title="左が古い試合、右端が最新" aria-label="直近${list.length}試合（古い順）：${list.map(r => RESULT_WORDS[r] || r).join('、')}">${list.map(r => `<span class="match-result-${esc(r)}">${MARK[r] || esc(r)}</span>`).join('')}</span>`; };
+const deltaClass = v => v > .05 ? 'delta-positive' : v < -.05 ? 'delta-negative' : '';
 
-function page({ rel, title, description, canonical, body, updated }) {
+// ---------- 学校ページのグラフと表 ----------
+// きりのよい目盛りの幅（1・2・2.5・5 × 10のべき乗）
+function niceStep(range, target = 4) {
+  const raw = Math.max(range, 1e-9) / target, mag = 10 ** Math.floor(Math.log10(raw)), n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+}
+const dayNumber = d => Date.parse(`${d}T00:00:00Z`) / 864e5;
+// レーティング推移の折れ線（横軸は日付）。history は rating-core.js の buildRatings が作る学校ごとの推移（新チーム移行の平均回帰を含む）
+// 目盛りの数字はグラフの内側に置く（スマホで縮小されても static-pages.css で文字を大きくできるように）
+function ratingChartSvg(history, name) {
+  const pts = (history || []).filter(h => h && /^\d{4}-\d{2}-\d{2}$/.test(String(h.date)) && Number.isFinite(Number(h.rating)));
+  if (pts.length < 2) return '';
+  const W = 720, H = 280, L = 8, R = 10, T = 28, B = 36, f = n => n.toFixed(1);
+  const vals = pts.map(p => Number(p.rating)), lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = niceStep(Math.max(hi - lo, 40)), yMin = Math.floor(lo / step) * step, yMax = Math.max(Math.ceil(hi / step) * step, yMin + step);
+  const d0 = dayNumber(pts[0].date), d1 = Math.max(dayNumber(pts.at(-1).date), d0 + 1);
+  const x = d => L + (dayNumber(d) - d0) / (d1 - d0) * (W - L - R), y = v => T + (yMax - v) / (yMax - yMin) * (H - T - B);
+  let lines = '', labels = '';
+  for (let v = yMin; v <= yMax + 1e-9; v += step) {
+    lines += `<line class="chart-axis" x1="${L}" y1="${f(y(v))}" x2="${W - R}" y2="${f(y(v))}"/>`;
+    labels += `<text class="chart-label" x="${L + 2}" y="${f(y(v) - 6)}">${Math.round(v)}</text>`;
+  }
+  // 年の区切り（1年に満たないときは最初と最後の年月）
+  const y0 = Number(pts[0].date.slice(0, 4)), y1 = Number(pts.at(-1).date.slice(0, 4));
+  for (let yr = y0 + 1; yr <= y1; yr++) {
+    const xx = f(x(`${yr}-01-01`));
+    lines += `<line class="chart-axis is-year" x1="${xx}" y1="${T - 10}" x2="${xx}" y2="${H - B}"/>`;
+    labels += `<text class="chart-label" x="${xx}" y="${H - 10}" text-anchor="middle">${yr}</text>`;
+  }
+  if (y0 === y1) labels += `<text class="chart-label" x="${L}" y="${H - 10}">${esc(pts[0].date.slice(0, 7).replace('-', '/'))}</text><text class="chart-label" x="${W - R}" y="${H - 10}" text-anchor="end">${esc(pts.at(-1).date.slice(0, 7).replace('-', '/'))}</text>`;
+  const line = pts.map(p => `${f(x(p.date))},${f(y(Number(p.rating)))}`).join(' ');
+  const last = pts.at(-1), max = pts.reduce((a, p) => Number(p.rating) > Number(a.rating) ? p : a, pts[0]);
+  const label = `${name}のレーティング推移（${jaDate(pts[0].date)}〜${jaDate(last.date)}）。最高${fmt(max.rating)}（${jaDate(max.date)}）、現在${fmt(last.rating)}`;
+  return `<svg class="static-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${lines}<polyline class="chart-line" points="${line}"/>${labels}<circle class="static-chart-now" cx="${f(x(last.date))}" cy="${f(y(Number(last.rating)))}" r="5"/></svg>`;
+}
+// 大会ごとの成績（新しい順）。結果はその大会の最後の試合から「優勝」「準優勝」「◯◯敗退」などにする
+// 大会区分の _early / _final（甲子園の序盤と準決勝以降で K値を分けるための区分）は同じ大会としてまとめる
+function tournamentResults(games) {
+  const groups = new Map();
+  for (const g of games) {
+    const year = String(g.date || '').slice(0, 4), family = String(g.type || '').replace(/_(?:early|final)$/, '');
+    const key = `${year}|${family}|${g.tournament}`;
+    if (!groups.has(key)) groups.set(key, { year, name: String(g.tournament || '').trim(), games: [] });
+    groups.get(key).games.push(g);
+  }
+  return [...groups.values()].map(t => {
+    const count = r => t.games.filter(g => g.result === r).length, w = count('W'), l = count('L'), d = count('D');
+    const last = t.games.at(-1), stage = String(last.stage || '').trim();
+    // 「決勝」だけを決勝とみなす（「ブロック決勝」や一次予選などの決勝は大会の優勝ではない）
+    const isFinal = /^決勝(?:戦)?$/.test(stage.normalize('NFKC').replace(/\s+/g, '')) && !/予選/.test(t.name);
+    const result = last.result === 'W' ? (isFinal ? '優勝' : `${stage || '試合'} 勝利`) : last.result === 'L' ? (isFinal ? '準優勝' : `${stage}敗退`) : `${stage || '試合'} 引き分け`;
+    return { name: /\d{4}年|第\d+回/.test(t.name) ? t.name : `${t.year}年 ${t.name}`, record: `${w}勝${l}敗${d ? `${d}分` : ''}`, result, champion: result === '優勝' };
+  }).reverse();
+}
+
+// ---------- トップページ（index.html）への書き込み ----------
+// JavaScript の読み込み前・検索エンジン向けに、ランキング上位20校と集計値を HTML に入れておく（app.js が同じ内容で描き直す）。
+// 運営者が非公開にした機能は最初から隠しておく（app.js が設定を読み込むまでの間だけ見えてしまうのを防ぐ）。
+// 書き込む場所が見つからない部分は、何もせずにそのまま残す。
+function prerenderIndex(html, { ratings, meta, settings, latest }, log = console.log) {
+  let out = html;
+  const missing = [];
+  const set = (label, re, fn) => { if (re.test(out)) out = out.replace(re, fn); else missing.push(label); };
+  const visible = feature => settings?.[`public_${feature}`] !== false;
+  // 1) 非公開の機能に hidden を付ける（app.js の applyPublicVisibility と同じ判定）
+  out = out.replace(/<([a-z]+)(\s[^>]*?\bdata-public-(?:feature|subfeature|feature-nav)="([a-z_]+)"[^>]*)>/g, (tag, name, attrs, feature) => {
+    if (visible(feature)) return tag;
+    return /\sclass="/.test(attrs) ? `<${name}${attrs.replace(/\sclass="([^"]*)"/, (m, c) => ` class="${c} hidden"`)}>` : `<${name} class="hidden"${attrs}>`;
+  });
+  // 2) 集計値
+  const num = v => Number(v || 0).toLocaleString('ja-JP');
+  const prefCount = new Set(ratings.filter(r => !r.is_joint).map(r => canonicalPref(r.prefecture)).filter(Boolean)).size;
+  if (meta) {
+    set('dataStatus', /(<strong id="dataStatus">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.match_count)}試合${meta.is_dirty ? '（集計を更新中）' : ''}${b}`);
+    set('matchCount', /(<strong id="matchCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.match_count)}${b}`);
+    set('schoolCount', /(<strong id="schoolCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(meta.active_school_count)}${b}`);
+  }
+  set('prefCount', /(<strong id="prefCount">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${num(prefCount)}${b}`);
+  if (latest) set('latestMatchDate', /(<strong id="latestMatchDate">)[^<]*(<\/strong>)/, (m, a, b) => `${a}${esc(latest)}${b}`);
+  // 3) ランキング上位20校（app.js の renderRanking と同じ HTML。学校名は学校ページへのリンク）
+  if (visible('ranking')) {
+    const pub = ratings.filter(r => Number(r.public_rank) > 0 && Number(r.rating) >= PUBLIC_MIN).sort((a, b) => Number(a.public_rank) - Number(b.public_rank));
+    let lo = PUBLIC_MIN, hi = PUBLIC_MIN + 50;
+    for (const r of pub) { const v = Number(r.rating); if (v < lo) lo = v; if (v > hi) hi = v; }
+    const plot = { min: Math.floor(lo / 50) * 50, max: Math.ceil(hi / 50) * 50 };
+    const linkDetails = visible('school_details');
+    // 「1年以上試合なし」の印（app.js の inactiveBadgeHtml と同じ。基準日は最終試合日）
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(latest || '')), cutoff = m ? `${Number(m[1]) - 1}-${m[2]}-${m[3]}` : '';
+    const inactiveBadge = r => { const last = String(r.last_game_date || ''); if (!cutoff || !last || last >= cutoff) return ''; const [y, mo, d] = last.split('-').map(Number); return ` <span class="inactive-badge" title="最後の公式戦：${y}年${mo}月${d}日">1年以上試合なし</span>`; };
+    const rows = pub.slice(0, 20).map(r => {
+      const rank = Number(r.public_rank), name = String(r.school_name || '').trim(), pref = canonicalPref(r.prefecture), rating = Number(r.rating), delta = Number(r.last_delta || 0);
+      const href = r.is_joint ? `#${new URLSearchParams({ school: name, pref })}` : schoolPath({ name, pref });
+      const nameHtml = linkDetails ? `<a class="school-link" href="${esc(href)}"><strong>${esc(name)}</strong></a>` : `<strong>${esc(name)}</strong>`;
+      const x = Math.min(100, Math.max(0, (rating - plot.min) / (plot.max - plot.min) * 100));
+      return `<tr class="js-ranking-school${rank <= 3 ? ' is-top' : ''}"><td>${rank}</td><td class="ranking-school-cell">${nameHtml}${r.is_joint ? ' <span class="joint-badge">合同</span>' : ''}${inactiveBadge(r)}<span class="ranking-pref-sub">${esc(pref)}</span></td><td class="col-pref">${esc(pref)}</td><td class="rating-cell">${fmt(rating)}</td><td class="col-plot"><span class="rating-plot" aria-hidden="true"><i style="left:${x.toFixed(2)}%"></i></span></td><td class="${deltaClass(delta)}">${fmtDelta(delta)}</td><td class="ranking-form">${formMarksHtml(r.form)}</td></tr>`;
+    }).join('');
+    const total = pub.length, totalPages = Math.max(1, Math.ceil(total / 20)), end = Math.min(totalPages, 5);
+    let pages = '';
+    for (let p = 1; p <= end; p++) pages += `<button class="ranking-page-number ${p === 1 ? 'active' : ''}" type="button" data-page="${p}" ${p === 1 ? 'aria-current="page"' : ''}>${p}</button>`;
+    if (end < totalPages) pages += `${end < totalPages - 1 ? '<span class="ranking-page-ellipsis">…</span>' : ''}<button class="ranking-page-number" type="button" data-page="${totalPages}">${totalPages}</button>`;
+    if (rows) {
+      set('rankingBody', /(<tbody id="rankingBody">)(<\/tbody>)/, (m, a, b) => `${a}${rows}${b}`);
+      set('ratingPlot', /(<span id="ratingPlotMin">)[^<]*(<\/span><span id="ratingPlotMax">)[^<]*(<\/span>)/, (m, a, b, c) => `${a}${plot.min}${b}${plot.max}${c}`);
+      set('rankingPageNumbers', /(<div id="rankingPageNumbers"[^>]*>)(<\/div>)/, (m, a, b) => `${a}${pages}${b}`);
+      set('rankingPageStatus', /(<div id="rankingPageStatus"[^>]*>)[^<]*(<\/div>)/, (m, a, b) => `${a}1 / ${totalPages}ページ（1〜${Math.min(20, total)}件目）${b}`);
+      set('rankingPrev', /(<button id="rankingPrev" [^>]*?)(>)/, (m, a, b) => `${a}${/\sdisabled\b/.test(a) ? '' : ' disabled'}${b}`);
+      if (latest) set('rankingFootnote', /(<p class="footnote" id="rankingFootnote">)(<\/p>)/, (m, a, b) => `${a}${esc(latest)} 全試合終了時点のランキング（全国）：${num(total)}校を掲載（レーティング${PUBLIC_MIN}以上）。${b}`);
+    }
+  }
+  if (missing.length) log(`※ index.html に書き込めなかった部分：${missing.join('、')}（index.html の該当部分の書き方を確認してください）`);
+  return out;
+}
+
+// CSS の ?v=（ブラウザに古いファイルが残らないようにする値）。buildSite が index.html の styles.css?v= と同じ値にする
+let assetQuery = '';
+function page({ rel, title, description, canonical, body, updated, jsonLd = null }) {
   return `<!doctype html>
 <html lang="ja">
 <head>
@@ -165,10 +294,12 @@ function page({ rel, title, description, canonical, body, updated }) {
   <link rel="apple-touch-icon" href="${rel}apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" />
-  <link rel="stylesheet" href="${rel}styles.css" />
-  <link rel="stylesheet" href="${rel}theme.css" />
-  <link rel="stylesheet" href="${rel}static-pages.css" />
+  <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
+  <link rel="stylesheet" href="${FONTS_CSS}" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="${FONTS_CSS}" /></noscript>
+  <link rel="stylesheet" href="${rel}styles.css${assetQuery}" />
+  <link rel="stylesheet" href="${rel}theme.css${assetQuery}" />
+  <link rel="stylesheet" href="${rel}static-pages.css${assetQuery}" />${jsonLdTag(jsonLd)}
 </head>
 <body class="static-page">
   <header class="site-header">
@@ -198,7 +329,8 @@ ${body}
 }
 
 // ---------- 生成 ----------
-function buildSite(data, log = console.log) {
+// options.indexHtml：トップページ（index.html）の元の内容。渡すとランキング上位などを書き込んだ index.html も作る
+function buildSite(data, log = console.log, options = {}) {
   const files = new Map(); // 相対パス -> 内容
   const { meta, ratings, matches, tAliases } = data;
   const tName = buildTournamentNamer(tAliases);
@@ -206,20 +338,35 @@ function buildSite(data, log = console.log) {
   const builtAt = meta?.built_at || null;
   const latest = meta?.latest_match_date || matches.at(-1)?.date || '';
   const updated = [builtAt ? `${jaDateTime(builtAt)}更新` : '', latest ? `${jaDate(latest)}の試合まで反映` : ''].filter(Boolean).join('（') + (builtAt && latest ? '）' : '') || '最新';
+  const builtDate = isoDateJst(builtAt) || new Date().toISOString().slice(0, 10);
+  const cssVersion = String(options.indexHtml || '').match(/styles\.css\?v=([\w.-]+)/)?.[1];
+  assetQuery = cssVersion ? `?v=${cssVersion}` : '';
+  // 公開設定（site_settings の public_* と新チーム継承率）。Supabase で誰でも読める値だけを載せる
+  const siteSettings = data.siteSettings || {};
+  const publicSettings = Object.fromEntries(Object.entries(siteSettings).filter(([k, v]) => /^public_/.test(k) && typeof v === 'boolean'));
+  if (siteSettings.new_team_retention_rate !== undefined) publicSettings.new_team_retention_rate = siteSettings.new_team_retention_rate;
 
   // 1) 履歴読み込み用の全試合データ（app.js が built_at を照合して使う）
-  files.set('data/matches-meta.json', JSON.stringify({ built_at: builtAt, match_count: matches.length }));
-  files.set('data/matches.json', JSON.stringify({
-    built_at: builtAt, match_count: matches.length, generated_at: new Date().toISOString(),
-    columns: MATCH_COLUMNS, rows: matches.map(m => MATCH_COLUMNS.map(c => m[c] ?? null)),
-  }));
+  //    文字列を辞書にまとめた形式（rating-core.js の packMatches）で、計算と同じ順に並べて書く。試合ID は別ファイル
+  const ordered = [...matches].sort(RC.compareMatches);
+  files.set('data/matches-compact.json', JSON.stringify(RC.packMatches(ordered, builtAt)));
+  files.set('data/match-ids.json', JSON.stringify({ format: RC.MATCH_IDS_FORMAT, built_at: builtAt, match_count: ordered.length, ids: ordered.map(m => m.id ?? null) }));
+  files.set('data/matches-meta.json', JSON.stringify({ built_at: builtAt, match_count: matches.length, format: RC.MATCHES_FORMAT, file: 'data/matches-compact.json', ids_file: 'data/match-ids.json' }));
 
   // 1b) トップページ用のレーティング一覧。閲覧者はここから読むので Supabase の通信量を使わない（app.js が built_at を照合）
+  //     集計の時点（meta）・公開設定・K値も入れ、app.js は Supabase の応答を待たずにランキングを表示する
+  //     学校キーは学校名と都道府県から作れる（app.js も同じ方法で作る）ので、全校で一致するときは列を省く
   const round4 = v => (v === null || v === undefined || v === '') ? null : Math.round(Number(v) * 1e4) / 1e4;
+  const keyDerivable = ratings.every(r => RC.schoolKey(String(r.school_name || '').trim(), canonicalPref(r.prefecture)) === r.school_key);
+  const ratingColumns = keyDerivable ? RATING_COLUMNS.filter(c => c !== 'school_key') : RATING_COLUMNS;
   files.set('data/ratings.json', JSON.stringify({
-    built_at: builtAt, school_count: ratings.length, columns: RATING_COLUMNS,
-    rows: ratings.map(r => RATING_COLUMNS.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
+    built_at: builtAt, school_count: ratings.length,
+    meta: meta ? Object.fromEntries(META_COLUMNS.map(c => [c, meta[c] ?? null])) : null,
+    settings: publicSettings, k_settings: (data.kRows || []).map(r => ({ type: r.type, k: r.k })),
+    columns: ratingColumns,
+    rows: ratings.map(r => ratingColumns.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
   }));
+  if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest }, log));
 
   // 2) 学校ごとの試合一覧（rating-core.js で計算した結果を、公開中のレーティング一覧の学校に結びつける）
   const schools = ratings.map(r => ({
@@ -245,11 +392,13 @@ function buildSite(data, log = console.log) {
   //     計算結果が公開中のレーティング（rating_current）と一致した学校だけ作る。合わない学校は従来どおり全試合を読み込んで表示する
   const rowByKey = new Map(ratings.map(r => [r.school_key, r]));
   const detailFiles = new Map(); // ファイル名 -> 学校キー（別の学校と同じファイル名になったら、どちらも作らない）
+  const historyByKey = new Map(); // 学校キー -> レーティング推移（公開中のレーティングと計算結果が一致した学校だけ。学校ページのグラフ用）
   let detailMismatch = 0;
   for (const c of computed.schools) {
     const r = rowByKey.get(c.key);
     const same = r && Math.abs(c.rating - Number(r.rating)) < 1e-3 && c.wins === Number(r.wins || 0) && c.losses === Number(r.losses || 0) && c.draws === Number(r.draws || 0);
     if (!same) { detailMismatch++; continue; }
+    historyByKey.set(c.key, c.history);
     const file = RC.schoolDetailPath(c.key);
     if (detailFiles.has(file)) { files.delete(file); detailFiles.set(file, null); continue; }
     detailFiles.set(file, c.key);
@@ -268,7 +417,9 @@ function buildSite(data, log = console.log) {
   for (const s of schools) if (!s.isJoint && byPref.has(s.pref)) byPref.get(s.pref).push(s);
   for (const list of byPref.values()) list.sort((x, y) => y.rating - x.rating);
   const oppLink = (s, rel) => isPublic(s) ? `<a href="${rel}${schoolPath(s)}">${esc(s.name)}</a>` : esc(s.name);
-  const urls = [{ loc: SITE, priority: '1.0' }];
+  // サイトマップの lastmod：学校ページはその学校の最後の試合日、それ以外は集計した日
+  const urls = [{ loc: SITE, priority: '1.0', lastmod: builtDate }];
+  const lastGameOf = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s.lastGame || '')) ? String(s.lastGame) : (s.games.at(-1)?.date || null);
 
   // 3) 学校ページ
   for (const s of publicSchools) {
@@ -278,6 +429,8 @@ function buildSite(data, log = console.log) {
     const idx = prefList.indexOf(s);
     const neighbors = prefList.slice(Math.max(0, idx - 3), idx + 4);
     const record = `${s.wins}勝${s.losses}敗${s.draws ? `${s.draws}分` : ''}`;
+    const chart = ratingChartSvg(historyByKey.get(s.key), s.name);
+    const results = tournamentResults(s.games).slice(0, 10);
     const body = `
     <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › <a href="${rel}prefectures/">都道府県別</a> › <a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}</a> › ${esc(s.name)}</nav>
     <section class="static-hero">
@@ -291,8 +444,21 @@ function buildSite(data, log = console.log) {
       <div><span>${prefScope(s.pref)}順位</span><strong>${s.prefRank ? `${s.prefRank}位` : '—'}</strong></div>
       <div><span>前試合比</span><strong class="${s.delta > .05 ? 'delta-positive' : s.delta < -.05 ? 'delta-negative' : ''}">${fmtDelta(s.delta)}</strong></div>
       <div><span>直近5試合</span><strong class="form-marks">${marks(s.form)}</strong></div>
-    </div>
-    <p><a class="btn primary" href="${esc(appSchoolLink(s))}">レーティング推移と全試合を見る</a></p>
+    </div>${chart ? `
+    <section class="static-section">
+      <h2>レーティングの推移</h2>
+      <div class="static-chart-card">${chart}</div>
+      <p class="footnote">公式戦1試合ごとのレーティング。3年生引退後の新チームへの移行時は、1500からの差を一部だけ引き継ぎます（<a href="${rel}#method">計算方法</a>）。</p>
+    </section>` : ''}
+    <p><a class="btn primary" href="${esc(appSchoolLink(s))}">全試合と詳しい推移を見る</a></p>${results.length ? `
+    <section class="static-section">
+      <h2>大会別の成績</h2>
+      <div class="table-card"><table class="static-table static-results">
+        <thead><tr><th>大会</th><th>成績</th><th>結果</th></tr></thead>
+        <tbody>${results.map(t => `<tr${t.champion ? ' class="is-champion"' : ''}><td class="static-tournament">${esc(t.name)}</td><td>${esc(t.record)}</td><td>${t.champion ? `<strong>${esc(t.result)}</strong>` : esc(t.result)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <p class="footnote">新しい大会から最大10大会。結果はその大会の最後の試合です。</p>
+    </section>` : ''}
     <section class="static-section">
       <h2>最近の試合</h2>
       <div class="table-card"><table class="static-table">
@@ -309,9 +475,10 @@ function buildSite(data, log = console.log) {
       <p><a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}の全校を見る</a></p>
     </section>`;
     const title = `${s.name}（${s.pref}）の高校野球レーティング・全国順位 | 高校野球レーティング`;
-    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。最近の試合結果と${s.pref}での順位を掲載。`;
-    files.set(`${schoolPath(s)}index.html`, page({ rel, title, description, canonical: SITE + schoolPath(s), body, updated }));
-    urls.push({ loc: SITE + schoolPath(s), priority: s.publicRank <= 200 ? '0.7' : '0.5' });
+    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。${chart ? 'レーティングの推移、' : ''}大会別の成績、最近の試合結果と${s.pref}での順位を掲載。`;
+    const jsonLd = breadcrumbLd([['トップ', SITE], ['都道府県別', SITE + 'prefectures/'], [s.pref, SITE + prefPath(s.pref)], [s.name]]);
+    files.set(`${schoolPath(s)}index.html`, page({ rel, title, description, canonical: SITE + schoolPath(s), body, updated, jsonLd }));
+    urls.push({ loc: SITE + schoolPath(s), priority: s.publicRank <= 200 ? '0.7' : '0.5', lastmod: lastGameOf(s) || builtDate });
   }
 
   // 4) 都道府県ページ
@@ -332,8 +499,11 @@ function buildSite(data, log = console.log) {
     </table></div>
     <p class="footnote">直近5試合：○勝ち・●負け・△引き分け（右端が最新）。${PUBLIC_MIN}未満の学校の試合結果は、<a href="${rel}#schools">トップページの「戦績を探す」</a>で見られます。</p>`;
     const top = pub.slice(0, 3).map(s => s.name).join('、');
-    files.set(`${prefPath(pref)}index.html`, page({ rel, title: `${pref}の高校野球レーティング・強豪校ランキング | 高校野球レーティング`, description: `${pref}の高校野球チームをレーティング順に掲載。${top ? `上位は${top}。` : ''}全国順位・戦績・直近5試合の結果も確認できます。`, canonical: SITE + prefPath(pref), body, updated }));
-    urls.push({ loc: SITE + prefPath(pref), priority: '0.8' });
+    const jsonLd = breadcrumbLd([['トップ', SITE], ['都道府県別', SITE + 'prefectures/'], [pref]]);
+    files.set(`${prefPath(pref)}index.html`, page({ rel, title: `${pref}の高校野球レーティング・強豪校ランキング | 高校野球レーティング`, description: `${pref}の高校野球チームをレーティング順に掲載。${top ? `上位は${top}。` : ''}全国順位・戦績・直近5試合の結果も確認できます。`, canonical: SITE + prefPath(pref), body, updated, jsonLd }));
+    // 掲載校のうち最も新しい試合の日
+    const prefLast = pub.map(lastGameOf).filter(Boolean).sort().at(-1);
+    urls.push({ loc: SITE + prefPath(pref), priority: '0.8', lastmod: prefLast || builtDate });
   }
 
   // 5) 都道府県一覧
@@ -346,8 +516,8 @@ function buildSite(data, log = console.log) {
       <thead><tr><th>都道府県</th><th>県内1位</th><th>レーティング</th><th>掲載校数</th></tr></thead>
       <tbody>${PREFS.map(p => { const pub = byPref.get(p).filter(isPublic); const t = pub[0]; return `<tr><td><a href="${rel}${prefPath(p)}">${esc(p)}</a></td><td>${t ? `<a href="${rel}${schoolPath(t)}">${esc(t.name)}</a>` : '—'}</td><td>${t ? fmt(t.rating) : '—'}</td><td>${pub.length}校</td></tr>`; }).join('')}</tbody>
     </table></div>`;
-    files.set('prefectures/index.html', page({ rel, title: '都道府県別の高校野球レーティング | 高校野球レーティング', description: '47都道府県それぞれの高校野球チームを、公式戦の結果から算出したレーティング順に一覧で掲載。', canonical: SITE + 'prefectures/', body, updated }));
-    urls.push({ loc: SITE + 'prefectures/', priority: '0.8' });
+    files.set('prefectures/index.html', page({ rel, title: '都道府県別の高校野球レーティング | 高校野球レーティング', description: '47都道府県それぞれの高校野球チームを、公式戦の結果から算出したレーティング順に一覧で掲載。', canonical: SITE + 'prefectures/', body, updated, jsonLd: breadcrumbLd([['トップ', SITE], ['都道府県別']]) }));
+    urls.push({ loc: SITE + 'prefectures/', priority: '0.8', lastmod: builtDate });
   }
 
   // 6) 地区別上位校（センバツ選考前の参考）
@@ -375,13 +545,12 @@ function buildSite(data, log = console.log) {
       <p class="muted">センバツ（${season + 1}年春）の地区区分ごとに、${season}年秋の公式戦に出場した学校をレーティングの高い順に並べました。「秋の最終戦」は、その学校の${season}年秋の最後の公式戦です。</p>
       <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>
     </section>${sections}`;
-    files.set('senbatsu/index.html', page({ rel, title: `${season}年秋 地区別の高校野球レーティング上位校（センバツ${season + 1}の参考） | 高校野球レーティング`, description: `センバツの地区区分（北海道・東北・関東・東京・北信越・東海・近畿・中国・四国・九州）ごとに、${season}年秋の公式戦に出場した学校をレーティング順に掲載。`, canonical: SITE + 'senbatsu/', body, updated }));
-    urls.push({ loc: SITE + 'senbatsu/', priority: '0.8' });
+    files.set('senbatsu/index.html', page({ rel, title: `${season}年秋 地区別の高校野球レーティング上位校（センバツ${season + 1}の参考） | 高校野球レーティング`, description: `センバツの地区区分（北海道・東北・関東・東京・北信越・東海・近畿・中国・四国・九州）ごとに、${season}年秋の公式戦に出場した学校をレーティング順に掲載。`, canonical: SITE + 'senbatsu/', body, updated, jsonLd: breadcrumbLd([['トップ', SITE], ['地区別上位校']]) }));
+    urls.push({ loc: SITE + 'senbatsu/', priority: '0.8', lastmod: builtDate });
   }
 
-  // 7) サイトマップ
-  const today = new Date().toISOString().slice(0, 10);
-  files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${esc(u.loc)}</loc><lastmod>${today}</lastmod><priority>${u.priority}</priority></url>`).join('\n')}\n</urlset>\n`);
+  // 7) サイトマップ（lastmod はページの中身が最後に変わりうる日。毎回同じ日付にすると検索エンジンが参考にしなくなる）
+  files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${esc(u.loc)}</loc><lastmod>${u.lastmod || builtDate}</lastmod><priority>${u.priority}</priority></url>`).join('\n')}\n</urlset>\n`);
   log(`生成：学校ページ ${publicSchools.length} / 都道府県ページ ${PREFS.length} / サイトマップ ${urls.length}件`);
   return { files, stats: { schools: schools.length, publicSchools: publicSchools.length, unmatched, matches: matches.length } };
 }
@@ -449,7 +618,7 @@ async function main() {
     throw e;
   }
   if (!data.ratings?.length || !data.matches?.length) throw new Error('取得したデータが空です');
-  const { files } = buildSite(data);
+  const { files } = buildSite(data, console.log, { indexHtml: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') });
   writeFiles(files);
   console.log(`アクセス解析のコードを ${addAnalytics(OUT)} ページに追加`);
 }
