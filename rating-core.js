@@ -2,6 +2,7 @@
   高校野球レーティング - レーティング計算の共通部品
 
   サイト本体（app.js）と、GitHub Actions のページ生成（build-static.mjs）の両方がこのファイルの計算を使います。
+  学校の検索（表記の違いを同じとみなす比べ方）もここにあり、app.js と学校ページなどの検索欄（site-search.js）が使います。
   計算方法（K値・期待値・新チーム移行・学校名の読み替えなど）を変えるときは、このファイルを直してください。
   app.js と build-static.mjs の両方に同じ変更が反映されます。
 
@@ -388,6 +389,102 @@
     return rows;
   }
 
+  // ---------- 学校の検索 ----------
+  // 「智弁」で「智辯和歌山」、「早稲田実業」で「早稲田実」、「高松商業高校」で「高松商」が見つかるように、
+  // 学校名の書き方をそろえてから比べる。検索でだけ使い、表示する名前・学校キー・計算には使わない
+  const REGION_PREFS = Object.freeze({
+    '東北':['青森','岩手','宮城','秋田','山形','福島'],
+    '関東':['茨城','栃木','群馬','埼玉','千葉','東京','神奈川'],
+    '甲信越':['山梨','長野','新潟'],
+    '北陸':['富山','石川','福井'],
+    '東海':['岐阜','静岡','愛知','三重'],
+    '中部':['新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重'],
+    '関西':['滋賀','京都','大阪','兵庫','奈良','和歌山','三重'],
+    '近畿':['滋賀','京都','大阪','兵庫','奈良','和歌山'],
+    '中国':['鳥取','島根','岡山','広島','山口'],
+    '四国':['徳島','香川','愛媛','高知'],
+    '九州':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
+    '九州・沖縄':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
+    '九州沖縄':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
+    '中国四国':['鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知']
+  });
+  // 旧字体・異体字 → 新字体（1文字目を2文字目に読み替える）。ヶ・が・ノ・之 の書き分けもそろえる
+  const SEARCH_CHARS = new Map(('辯弁 辨弁 應応 國国 學学 龍竜 澤沢 髙高 﨑崎 嵜崎 櫻桜 廣広 眞真 瀧滝 邊辺 邉辺 齋斎 齊斎 斉斎 嶋島 嶌島 條条 榮栄 藝芸 壽寿 惠恵 圓円 濱浜 濵浜 實実 樂楽 關関 會会 '
+    +'聲声 靜静 德徳 敎教 彌弥 鷗鴎 舘館 曾曽 藏蔵 豐豊 繩縄 縣県 黑黒 冨富 埜野 礒磯 峯峰 嶽岳 萬万 臺台 鐵鉄 鹽塩 淨浄 寶宝 靈霊 覺覚 來来 團団 經経 攝摂 恆恒 穗穂 遙遥 槇槙 籠篭 薗園 檜桧 附付 '
+    +'與与 兩両 獨独 發発 禮礼 稻稲 綠緑 總総 舊旧 蘆芦 處処 螢蛍 轉転 鄕郷 醫医 鎭鎮 顯顕 驛駅 麥麦 黃黄 溫温 滿満 濟済 廳庁 燈灯 ヶケ がケ ノの 之の 乃の').split(' ').map(pair=>[...pair]));
+  // 大学名の略し方（「大学→大」「工業→工」などをそろえた後で比べる）
+  const SEARCH_SHORT = Object.entries({'日本体育大':'日体大','大阪体育大':'大体大','大阪商大':'大商大','大阪教育大':'大教大','大阪電気通信大':'大阪電通大','京都外国語大':'京都外大','京都教育大':'京都教大','九州産大':'九産大','愛知工大':'愛工大','愛知産大':'愛産大','東京農大':'東農大','名古屋経大':'名経大','東日本国際大':'東日大','長崎総合科学大':'長崎総大','奈良女子大':'奈女大','日本工大':'日工大','東京都市大':'都市大','専修大':'専大','中央大':'中大','明治大':'明大','早稲田大':'早大','拓殖大':'拓大','駒沢大':'駒大','近畿大':'近大','関西大':'関大','西日本短大':'西短大','名古屋大':'名大','愛媛大':'愛大','関東学園大':'関学大','高崎経大':'高経大'});
+  const searchFormCache = new Map();
+  // 比べる形は3つ：①字体だけをそろえる ②学校名の略し方もそろえる ③さらに「付」を除く（「東海大付属相模」と「東海大相模」）
+  function schoolSearchForms(value){
+    const raw=String(value??'');
+    let forms=searchFormCache.get(raw);
+    if(!forms){
+      const plain=[...normalizeSearchText(raw).replace(/\s/g,'')].map(c=>SEARCH_CHARS.get(c)||c).join('');
+      let short=plain.replace(/(?:工業)?高等専門学校|工業高専/g,'高専').replace(/高等学校|高校/g,'')
+        .replace(/日本大学/g,'日大').replace(/大学/g,'大').replace(/付属/g,'付')
+        .replace(/実業/g,'実').replace(/([商工農])業/g,'$1').replace(/([商工])科大/g,'$1大').replace(/産業大/g,'産大').replace(/経済大/g,'経大')
+        .replace(/(.)第(?=[一二三四五六七八九十])/g,'$1').replace(/([都道府県市区町村])立/g,'$1');
+      for(const [long,abbr] of SEARCH_SHORT)short=short.split(long).join(abbr);
+      forms=[plain,short,short.replace(/付/g,'')];
+      if(searchFormCache.size>20000)searchFormCache.clear();
+      searchFormCache.set(raw,forms);
+    }
+    return forms;
+  }
+  // 学校名と検索語の近さ：0＝一致、1＝先頭が一致、2＝含む、3＝一致しない
+  function searchFormsTier(n,q){
+    let best=3;
+    for(let i=0;i<3;i++){
+      // 「大学」だけの検索を「大」に縮めて、「大」の付く学校をすべて出さない
+      if(!q[i]||(i&&q[i]==='大')||(i===2&&q[i].length<3))continue;
+      const tier=n[i]===q[i]?0:n[i].startsWith(q[i])?1:n[i].includes(q[i])?2:3;
+      if(tier<best)best=tier;
+    }
+    return best;
+  }
+  function schoolNameSearchTier(name,query){return searchFormsTier(schoolSearchForms(name),schoolSearchForms(query));}
+  // 検索語を、学校ごとに比べやすい形にしておく。空白で区切ると、すべてに当てはまる学校だけになる（「横浜 神奈川」など）
+  function compileSchoolSearch(q){
+    return normalizeSearchText(q).split(' ').filter(Boolean).map(term=>{
+      // 地域名でも探せる（「東海」「東海地区」「九州地方」など）。「東海大相模」のように地域名で始まる学校名で、その地域の学校をすべて出さない
+      const region=term.replace(/(?:地区|地方|地域|エリア)$/,'');
+      const regionPrefs=new Set(region?Object.entries(REGION_PREFS).filter(([name])=>name.includes(region)).flatMap(([,prefs])=>prefs):[]);
+      // 「神奈川県」「東京都」のように都道府県名に「県・都・府」を付けても探せる
+      return {term,forms:schoolSearchForms(term),prefBase:/^(.{2,3})[都府県]$/.exec(term)?.[1]||'',regionPrefs};
+    });
+  }
+  function matchesSearchTerm(school,t){
+    const pref=String(school.pref??'');
+    if(searchFormsTier(schoolSearchForms(school.name),t.forms)<3||pref.includes(t.term)||pref===t.prefBase||t.regionPrefs.has(pref))return true;
+    for(const area of school.areas||[])if(String(area).includes(t.term))return true;
+    return false;
+  }
+  // school は { name, pref, areas }。学校名・都道府県・地域のどれかに当てはまるか（検索語が空なら true）
+  function schoolMatchesSearch(school,q){return compileSchoolSearch(q).every(t=>matchesSearchTerm(school,t));}
+  // そのままでは見つからないとき、「横浜高」の「高」や「神奈川県立〇〇」の「神奈川県立」を外して探し直す。見つからなければ null
+  function resolveSchoolQuery(list,q){
+    const base=normalizeSearchText(q),noHigh=v=>v.replace(/(?:高等学校|高校|高)$/,''),noFounder=v=>v.replace(/^.{0,4}?[都道府県市区町村私]立/,'');
+    for(const query of new Set([base,noHigh(base),noFounder(base),noFounder(noHigh(base))])){
+      if(!query)continue;
+      const terms=compileSchoolSearch(query);
+      if(list.some(s=>terms.every(t=>matchesSearchTerm(s,t))))return query;
+    }
+    return null;
+  }
+  // 検索結果。学校名が一致 → 先頭が一致 → 含む → 都道府県・地域で一致の順（同じ段の中は list の並びのまま）
+  // nameOnly：都道府県・地域だけで当てはまった学校を除く
+  function searchSchools(list,q,nameOnly=false){
+    const query=resolveSchoolQuery(list,q);if(!query)return [];
+    const terms=compileSchoolSearch(query),hits=[];
+    list.forEach((s,i)=>{
+      if(!terms.every(t=>matchesSearchTerm(s,t)))return;
+      const forms=schoolSearchForms(s.name),tier=Math.min(...terms.map(t=>searchFormsTier(forms,t.forms)));
+      if(tier<3||!nameOnly)hits.push([tier,i,s]);
+    });
+    return hits.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+  }
+
   const api = Object.freeze({
     TOURNAMENT_TYPES, DEFAULT_K_SETTINGS, AUTUMN_TYPES, SUMMER_TYPES,
     ratingConfig, kSettingsFromRows, kForType, retentionRateFrom,
@@ -396,7 +493,8 @@
     isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation,
     normalizeMatch, compareMatches, buildRatings,
     hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail,
-    MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches
+    MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches,
+    REGION_PREFS, schoolNameSearchTier, schoolMatchesSearch, resolveSchoolQuery, searchSchools
   });
   root.KokoyakyuRatingCore = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;

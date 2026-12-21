@@ -619,7 +619,6 @@ tbody tr:hover td {
   color: #7b6218;
 }
 
-.sim-grid,
 .form-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -634,8 +633,7 @@ tbody tr:hover td {
   max-width: 720px;
 }
 
-.form-grid label,
-.sim-grid label {
+.form-grid label {
   display: grid;
   gap: 6px;
   color: var(--muted);
@@ -645,30 +643,6 @@ tbody tr:hover td {
 
 .span-2 {
   grid-column: span 2;
-}
-
-.sim-result {
-  margin-top: 20px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.sim-result > div {
-  border-radius: 12px;
-  padding: 14px;
-  background: var(--surface-soft);
-}
-
-.sim-result span {
-  display: block;
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.sim-result strong {
-  display: block;
-  margin-top: 4px;
 }
 
 .admin-bar {
@@ -794,10 +768,8 @@ footer {
 
   .pref-grid,
   .summary-strip,
-  .sim-grid,
   .form-grid,
-  .method-grid,
-  .sim-result {
+  .method-grid {
     grid-template-columns: 1fr;
   }
 
@@ -869,21 +841,10 @@ footer {
   text-align: right;
 }
 
-.school-picker {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  min-width: min(100%, 520px);
-}
-
 .school-search-wrap {
   position: relative;
   flex: 1 1 280px;
   min-width: 220px;
-}
-
-.school-picker > select {
-  flex: 1 1 240px;
 }
 
 .school-search-results {
@@ -939,14 +900,7 @@ footer {
 }
 
 @media (max-width: 760px) {
-  .school-picker {
-    width: 100%;
-    min-width: 0;
-    flex-direction: column;
-  }
-
   .school-search-wrap,
-  .school-picker > select,
   .pref-sort-control,
   .pref-sort-control select {
     width: 100%;
@@ -1066,36 +1020,12 @@ footer {
 }
 
 /* ===== 2026-09-11 rev3: 公開/管理者表示・戦績検索・順位比較 ===== */
-.school-picker-stack {
-  min-width: min(100%, 620px);
-}
-
-.school-picker-label {
-  margin: 0 0 6px;
-  color: var(--ink);
-  font-size: .78rem;
-  font-weight: 800;
-}
-
-.school-picker-label span {
-  margin-left: 5px;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.record-search-label { margin-top: 10px; }
-.record-school-search-wrap { max-width: 100%; }
-
 .chart-area {
   opacity: .10;
 }
 
 .chart-line {
   stroke-width: 2.5;
-}
-
-.chart-dot {
-  r: 2.5;
 }
 
 .rank-compare-card {
@@ -1106,20 +1036,6 @@ footer {
   box-shadow: var(--shadow);
 }
 
-.rank-compare-controls {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.rank-compare-controls label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: .78rem;
-  font-weight: 800;
-}
-
 .rank-compare-toolbar {
   display: flex;
   align-items: center;
@@ -1128,61 +1044,6 @@ footer {
   margin: 16px 0 8px;
   flex-wrap: wrap;
 }
-
-.rank-chart-scroll {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-#rankCompareChart {
-  display: block;
-  width: 100%;
-  min-width: 760px;
-  height: auto;
-}
-
-.rank-line {
-  fill: none;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.rank-line-1 { stroke: #176b48; }
-.rank-line-2 { stroke: #a85d10; }
-.rank-line-3 { stroke: #315fa8; }
-.rank-line-4 { stroke: #8b4d93; }
-.rank-dot-1 { fill: #176b48; }
-.rank-dot-2 { fill: #a85d10; }
-.rank-dot-3 { fill: #315fa8; }
-.rank-dot-4 { fill: #8b4d93; }
-
-.rank-compare-legend {
-  display: flex;
-  gap: 12px 18px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: .82rem;
-}
-
-.rank-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.rank-legend-swatch {
-  width: 18px;
-  height: 3px;
-  border-radius: 999px;
-}
-
-.rank-legend-1 { background: #176b48; }
-.rank-legend-2 { background: #a85d10; }
-.rank-legend-3 { background: #315fa8; }
-.rank-legend-4 { background: #8b4d93; }
 
 .rank-chart-label {
   fill: var(--muted);
@@ -1199,15 +1060,6 @@ footer {
   font-weight: 800;
 }
 
-@media (max-width: 900px) {
-  .rank-compare-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 620px) {
-  .rank-compare-controls { grid-template-columns: 1fr; }
-  .school-picker-stack { width: 100%; min-width: 0; }
-}
-
 /* ===== 2026-09-11 rev4: 5試合スクロール / 順位検索 / 地域 / 重複検知 ===== */
 .recent-matches-scroll {
   max-height: 650px;
@@ -1215,10 +1067,6 @@ footer {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding-right: 8px;
-}
-.recent-matches-scroll .match-row {
-  min-height: 130px;
-  box-sizing: border-box;
 }
 .rank-compare-search-row {
   display: flex;
@@ -1277,7 +1125,6 @@ footer {
 }
 @media (max-width: 640px) {
   .recent-matches-scroll { max-height: 600px; }
-  .recent-matches-scroll .match-row { min-height: 120px; }
   .rank-compare-search-row { align-items: stretch; flex-direction: column; }
   .rank-compare-search-wrap { width: 100%; flex-basis: auto; }
   .panel-head-actions { width: 100%; justify-content: flex-start; }
@@ -1375,7 +1222,6 @@ footer {
 .feature-toggle strong { font-size: .88rem; }
 .feature-toggle small { color: var(--muted); line-height: 1.45; }
 .settings-actions { margin-top: 16px; }
-#recordSearchBlock { display: grid; gap: 6px; }
 @media (max-width: 720px) {
   .site-k-grid, .feature-toggle-grid { grid-template-columns: 1fr; }
 }
@@ -1453,9 +1299,6 @@ footer {
   display: flex;
   justify-content: center;
   margin-top: 20px;
-}
-.record-search-label.title-with-public-toggle {
-  justify-content: space-between;
 }
 @media (max-width: 720px) {
   .admin-public-toggle { font-size: .7rem; }
@@ -1640,106 +1483,27 @@ footer {
   width: 92px;
   min-width: 0;
 }
-.rank-chip-swatch {
-  width: 10px;
-  height: 10px;
-  flex: 0 0 10px;
-  border-radius: 50%;
-}
-.rank-line-5 { stroke: #b23a48; }
-.rank-line-6 { stroke: #007c91; }
-.rank-line-7 { stroke: #6b6f16; }
-.rank-line-8 { stroke: #c14f8a; }
-.rank-line-9 { stroke: #5b4bb7; }
-.rank-line-10 { stroke: #6a4a2f; }
-.rank-dot-5 { fill: #b23a48; }
-.rank-dot-6 { fill: #007c91; }
-.rank-dot-7 { fill: #6b6f16; }
-.rank-dot-8 { fill: #c14f8a; }
-.rank-dot-9 { fill: #5b4bb7; }
-.rank-dot-10 { fill: #6a4a2f; }
-.rank-legend-5 { background: #b23a48; }
-.rank-legend-6 { background: #007c91; }
-.rank-legend-7 { background: #6b6f16; }
-.rank-legend-8 { background: #c14f8a; }
-.rank-legend-9 { background: #5b4bb7; }
-.rank-legend-10 { background: #6a4a2f; }
-.rank-school-chip.rank-chip-1 { border-left: 4px solid #176b48; }
-.rank-school-chip.rank-chip-2 { border-left: 4px solid #a85d10; }
-.rank-school-chip.rank-chip-3 { border-left: 4px solid #315fa8; }
-.rank-school-chip.rank-chip-4 { border-left: 4px solid #8b4d93; }
-.rank-school-chip.rank-chip-5 { border-left: 4px solid #b23a48; }
-.rank-school-chip.rank-chip-6 { border-left: 4px solid #007c91; }
-.rank-school-chip.rank-chip-7 { border-left: 4px solid #6b6f16; }
-.rank-school-chip.rank-chip-8 { border-left: 4px solid #c14f8a; }
-.rank-school-chip.rank-chip-9 { border-left: 4px solid #5b4bb7; }
-.rank-school-chip.rank-chip-10 { border-left: 4px solid #6a4a2f; }
 @media (max-width: 720px) {
   .rating-range-filter { width: 100%; }
   .rating-range-filter input { flex: 1; width: auto; }
 }
 
 
-/* ===== 2026-09-13 rev20: 順位推移の自由期間指定 / ホバーツールチップ ===== */
+/* ===== 2026-09-13 rev20: 順位推移の自由期間指定 ===== */
 .rank-compare-date-range {
   display: flex;
-  align-items: end;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.rank-compare-date-range label {
-  display: grid;
-  gap: 4px;
-  color: var(--muted);
-  font-size: .78rem;
-  font-weight: 800;
-}
 .rank-compare-date-range input[type="date"] {
+  width: auto;
   min-width: 150px;
 }
 .rank-date-separator {
-  padding-bottom: 10px;
   color: var(--muted);
   font-weight: 800;
 }
-.rank-point-hit {
-  fill: transparent;
-  stroke: transparent;
-  cursor: crosshair;
-  pointer-events: all;
-}
-.rank-point-hit:focus {
-  outline: none;
-  stroke: var(--text);
-  stroke-width: 1.5;
-}
-.rank-chart-tooltip {
-  position: fixed;
-  z-index: 9999;
-  width: max-content;
-  max-width: 240px;
-  display: grid;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 10px 28px rgba(0,0,0,.16);
-  font-size: .82rem;
-  line-height: 1.4;
-  pointer-events: none;
-}
-.rank-chart-tooltip strong { font-size: .9rem; }
-.rank-chart-tooltip span { display: block; }
-@media (max-width: 620px) {
-  .rank-compare-date-range { width: 100%; align-items: stretch; }
-  .rank-compare-date-range label { flex: 1 1 140px; }
-  .rank-compare-date-range input[type="date"] { width: 100%; min-width: 0; }
-  .rank-date-separator { align-self: center; padding: 18px 0 0; }
-}
-
-
 /* ===== 2026-09-13 rev21: 過去ランキング / 学校名別名辞書 ===== */
 .ranking-date-filter {
   display: inline-flex;
@@ -1880,7 +1644,6 @@ html { -webkit-text-size-adjust: 100%; }
 body { max-width: 100%; overflow-x: hidden; }
 img, svg, canvas { max-width: 100%; }
 .table-card,
-.rank-chart-scroll,
 .recent-matches-scroll,
 .admin-matches-scroll { max-width: 100%; }
 
@@ -1945,10 +1708,6 @@ img, svg, canvas { max-width: 100%; }
   .table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .table-card table { min-width: 680px; }
   .admin-matches-scroll table { min-width: 760px; }
-  .rank-chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  #rankCompareChart { min-width: 680px; }
-  .history-wrap { overflow-x: auto; }
-  #historyChart { min-width: 620px; }
   .school-search-results { max-width: calc(100vw - 40px); }
   .school-alias-panel,
   .school-normalize-panel,
@@ -1959,9 +1718,6 @@ img, svg, canvas { max-width: 100%; }
   .ranking-date-filter { align-items: stretch; flex-direction: column; }
   .ranking-date-filter label { width: 100%; }
   .ranking-date-filter .btn { width: 100%; }
-  .rank-compare-date-range { flex-direction: column; }
-  .rank-date-separator { display: none; }
-  .rank-compare-date-range .btn { width: 100%; }
   .summary-strip > div { padding: 12px; }
   th, td { padding: 10px 11px; }
 }
@@ -2579,12 +2335,6 @@ img, svg, canvas { max-width: 100%; }
   white-space: nowrap;
   vertical-align: 1px;
 }
-
-/* ---------- シミュレーター：学校名から選ぶ ---------- */
-.sim-pickers { margin-bottom: 14px; }
-.sim-picker { display: grid; gap: 6px; align-content: start; }
-.sim-picker .school-search-wrap { min-width: 0; }
-.sim-picker-note { align-self: end; margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.6; }
 
 /* ---------- 学校詳細：URL の学校が見つからないときの案内 ---------- */
 .school-not-found {

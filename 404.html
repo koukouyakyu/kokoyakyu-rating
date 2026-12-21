@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#F6F7F4" />
   <link rel="icon" href="/kokoyakyu-rating/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/kokoyakyu-rating/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" /></noscript>
   <link rel="stylesheet" href="/kokoyakyu-rating/styles.css" />
   <link rel="stylesheet" href="/kokoyakyu-rating/theme.css" />
   <link rel="stylesheet" href="/kokoyakyu-rating/static-pages.css" />
@@ -31,10 +36,15 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <div class="brand-block"><a href="/kokoyakyu-rating/" class="brand">高校野球レーティング</a></div>
+      <form class="site-search" action="/kokoyakyu-rating/" method="get" role="search">
+        <input id="siteSearch" name="q" type="search" placeholder="学校名で検索" aria-label="学校名で検索" autocomplete="off" />
+        <div id="siteSearchResults" class="school-search-results hidden"></div>
+      </form>
       <nav class="nav" aria-label="メインナビゲーション">
-        <a href="/kokoyakyu-rating/#ranking">全国ランキング</a>
+        <a href="/kokoyakyu-rating/#ranking">ランキング</a>
         <a href="/kokoyakyu-rating/prefectures/">都道府県別</a>
         <a href="/kokoyakyu-rating/senbatsu/">地区別上位校</a>
+        <a href="/kokoyakyu-rating/records/">記録</a>
         <a href="/kokoyakyu-rating/#method">計算方法</a>
       </nav>
     </div>
@@ -43,15 +53,16 @@
     <section class="static-hero">
       <p class="eyebrow">404 NOT FOUND</p>
       <h1>ページが見つかりません</h1>
-      <p class="muted">URL が変わったか、ページが無くなった可能性があります。次のページからお探しください。</p>
+      <p class="muted">URL が変わったか、ページが無くなった可能性があります。上の「学校名で検索」か、次のページからお探しください。</p>
     </section>
     <section class="static-section">
       <h2>ページ一覧</h2>
       <ul class="static-links">
         <li><a href="/kokoyakyu-rating/">トップ（全国ランキング）</a></li>
-        <li><a href="/kokoyakyu-rating/#schools">学校を探す（全校の戦績も検索できます）</a></li>
+        <li><a href="/kokoyakyu-rating/#schools">学校を探す（全校の戦績を検索できます）</a></li>
         <li><a href="/kokoyakyu-rating/prefectures/">都道府県別の高校野球レーティング</a></li>
         <li><a href="/kokoyakyu-rating/senbatsu/">地区別のレーティング上位校</a></li>
+        <li><a href="/kokoyakyu-rating/records/">記録（歴代最高レーティング・番狂わせ）</a></li>
       </ul>
     </section>
   </main>
@@ -61,5 +72,6 @@
       <div class="footer-links"><a href="/kokoyakyu-rating/#method">計算方法</a><a href="/kokoyakyu-rating/#about">このサイトについて</a></div>
     </div>
   </footer>
+  <script src="/kokoyakyu-rating/site-search.js" defer></script>
 </body>
 </html>

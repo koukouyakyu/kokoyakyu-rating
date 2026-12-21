@@ -8,11 +8,11 @@
     window.KOKOYAKYU_RATING_CACHE_READY=new Promise(resolve=>{resolveGlobalRatingReady=resolve;});
   }
   // レーティング計算の共通部品（rating-core.js）。index.html で app.js より前に読み込む。
-  // 古い index.html がブラウザに残っていて読み込まれていないときは、ここで読み込んでから始める。
-  if(window.KokoyakyuRatingCore)main();
+  // 古い index.html や古い rating-core.js がブラウザに残っているときは、ここで新しいものを読み込んでから始める。
+  if(window.KokoyakyuRatingCore?.searchSchools)main();
   else{
     const script=document.createElement('script');
-    script.src='rating-core.js?v=20261218-1';
+    script.src='rating-core.js?v=20261222-1';
     script.onload=main;
     script.onerror=()=>{
       console.error('rating-core.js を読み込めませんでした');
@@ -41,28 +41,28 @@
 
   const state = {
     client: null, session: null, authMode: null, matches: [], schools: [], schoolMap: new Map(),
-    ranking: [], prefs: [], proposals: [], editHistory: [], schoolAliases: [], schoolAliasMap: new Map(), schoolMasters: [], schoolMasterById: new Map(), schoolNameMap: new Map(), aliasSuggestions: [], aliasesAvailable: true, schoolMasterAvailable: true, schoolVariantAvailable: true, ready: false, historyYears: '1', compareStartDate: '', compareEndDate: '', rankingDate: '', rankingDateIsLatest: true, selectedSchoolKey: null, schoolSearchHits: [], recordSearchHits: [], compareSchoolKeys: [], rankCompareSearchHits: [], showDuplicatesOnly: false, duplicateGroups: [], prefExpanded: false, rankingPage: 1, rankingPageSize: 20, rankSnapshotCache: new Map(), historicalRankingCache: new Map(), deferredRenderHandle: null, duplicateCacheDirty: true, matchSortCache: null,
+    ranking: [], prefs: [], proposals: [], editHistory: [], schoolAliases: [], schoolAliasMap: new Map(), schoolMasters: [], schoolMasterById: new Map(), schoolNameMap: new Map(), aliasSuggestions: [], aliasesAvailable: true, schoolMasterAvailable: true, schoolVariantAvailable: true, ready: false, historyYears: '1', compareStartDate: '', compareEndDate: '', rankingDate: '', rankingDateIsLatest: true, selectedSchoolKey: null, schoolSearchHits: [], compareSchoolKeys: [], compareColors: new Map(), compareRange: '3', compareTable: null, historyChartArgs: null, rankCompareSearchHits: [], showDuplicatesOnly: false, duplicateGroups: [], prefExpanded: false, rankingPage: 1, rankingPageSize: 20, rankSnapshotCache: new Map(), historicalRankingCache: new Map(), deferredRenderHandle: null, duplicateCacheDirty: true, matchSortCache: null,
     settings: {...DEFAULT_SITE_SETTINGS}, settingsAvailable: true, settingsSource: 'default',
     kSettings: {...DEFAULT_K_SETTINGS}, kSettingsAvailable: true, kSettingsSource: 'default', missingTournamentTypeCount: 0,
-    mergeProposalAKey: null, mergeProposalBKey: null, mergeProposalAHits: [], mergeProposalBHits: [], mergeProposalAvailable: true, correctionProposalAvailable: true, resultProposalMatch: null, resultProposalHits: [], staticMatchIds: null, simSchools: {A: null, B: null}, simSchoolHits: {A: [], B: []},
+    mergeProposalAKey: null, mergeProposalBKey: null, mergeProposalAHits: [], mergeProposalBHits: [], mergeProposalAvailable: true, correctionProposalAvailable: true, resultProposalMatch: null, resultProposalHits: [], staticMatchIds: null, simSchools: {A: null, B: null}, simSchoolHits: {A: [], B: []}, simTouched: false,
     selectedRankingPrefs: new Set(), prefShareTopN: 100, prefShareSortYear: null, prefShareSortDir: 'desc', editingSchoolAliasId: null, tournamentAliases: [], tournamentAliasesAvailable: true, tournamentAliasMap: new Map(), editingTournamentAliasId: null,
-    fullMatchesLoaded: false, fullMatchesPromise: null, ratingCacheAvailable: true, cacheMode: false, cacheMeta: null, cacheActualMeta: null, schoolSelectPopulated: false, lazyRenderedSections: new Set(), lazySectionObserver: null,
+    fullMatchesLoaded: false, fullMatchesPromise: null, ratingCacheAvailable: true, cacheMode: false, cacheMeta: null, cacheActualMeta: null, lazyRenderedSections: new Set(), lazySectionObserver: null,
     schoolDetails: new Map(), schoolDetailPromises: new Map()
   };
   const $ = (id) => document.getElementById(id);
   const els = {
     dataStatus:$('dataStatus'), setupNotice:$('setupNotice'), searchInput:$('searchInput'), rankingPrefChooser:$('rankingPrefChooser'), rankingPrefSummary:$('rankingPrefSummary'), rankingPrefOptions:$('rankingPrefOptions'), rankingPrefSelectAll:$('rankingPrefSelectAll'), rankingPrefClear:$('rankingPrefClear'), ratingMinFilter:$('ratingMinFilter'), ratingMaxFilter:$('ratingMaxFilter'), rankingDate:$('rankingDate'), rankingDateLatest:$('rankingDateLatest'), rankingPageSize:$('rankingPageSize'), rankingPrev:$('rankingPrev'), rankingNext:$('rankingNext'), rankingPageNumbers:$('rankingPageNumbers'), rankingPageStatus:$('rankingPageStatus'), rankingActiveOnly:$('rankingActiveOnly'),
-    rankingBody:$('rankingBody'), rankingFootnote:$('rankingFootnote'), matchCount:$('matchCount'), dataUpdated:$('dataUpdated'), schoolCount:$('schoolCount'),
+    rankingBody:$('rankingBody'), rankingOthers:$('rankingOthers'), rankingFootnote:$('rankingFootnote'), matchCount:$('matchCount'), dataUpdated:$('dataUpdated'), schoolCount:$('schoolCount'),
     prefCount:$('prefCount'), latestMatchDate:$('latestMatchDate'), prefShareTitle:$('prefShareTitle'), prefShareTopN:$('prefShareTopN'), prefShareStatus:$('prefShareStatus'), prefShareHead:$('prefShareHead'), prefShareBody:$('prefShareBody'), prefCards:$('prefCards'), prefSort:$('prefSort'), prefShowMoreButton:$('prefShowMoreButton'),
-    schoolSearch:$('schoolSearch'), schoolSearchResults:$('schoolSearchResults'), recordSchoolSearch:$('recordSchoolSearch'), recordSchoolSearchResults:$('recordSchoolSearchResults'), schoolSelect:$('schoolSelect'), schoolPref:$('schoolPref'),
+    schoolSearch:$('schoolSearch'), schoolSearchResults:$('schoolSearchResults'), schoolLayout:$('schoolLayout'), schoolPref:$('schoolPref'),
     schoolName:$('schoolName'), schoolRecord:$('schoolRecord'), schoolPageLink:$('schoolPageLink'), schoolRating:$('schoolRating'), schoolRank:$('schoolRank'), schoolPrefRank:$('schoolPrefRank'), schoolPrefRankLabel:$('schoolPrefRankLabel'),
-    schoolDelta:$('schoolDelta'), schoolForm:$('schoolForm'), historyChart:$('historyChart'), recentMatches:$('recentMatches'),
+    schoolDelta:$('schoolDelta'), schoolForm:$('schoolForm'), historyChart:$('historyChart'), historyTooltip:$('historyTooltip'), recentMatches:$('recentMatches'),
     historyRange:$('historyRange'), historyRangeStatus:$('historyRangeStatus'), matchYearFilter:$('matchYearFilter'),
     publicCorrectionProposal:$('publicCorrectionProposal'), schoolMergeProposalForm:$('schoolMergeProposalForm'), schoolMergeProposalType:$('schoolMergeProposalType'),
     mergeProposalSchoolA:$('mergeProposalSchoolA'), mergeProposalSchoolAResults:$('mergeProposalSchoolAResults'), mergeProposalSchoolASelected:$('mergeProposalSchoolASelected'),
     mergeProposalSchoolB:$('mergeProposalSchoolB'), mergeProposalSchoolBResults:$('mergeProposalSchoolBResults'), mergeProposalSchoolBSelected:$('mergeProposalSchoolBSelected'),
     schoolMergeProposalSubmit:$('schoolMergeProposalSubmit'), schoolMergeProposalClear:$('schoolMergeProposalClear'), schoolMergeProposalMessage:$('schoolMergeProposalMessage'), schoolMergeProposalFields:$('schoolMergeProposalFields'), matchResultProposalFields:$('matchResultProposalFields'), resultProposalMatchSearch:$('resultProposalMatchSearch'), resultProposalMatchResults:$('resultProposalMatchResults'), resultProposalMatchSelected:$('resultProposalMatchSelected'), resultProposalScoreA:$('resultProposalScoreA'), resultProposalScoreB:$('resultProposalScoreB'), resultProposalSourceUrl:$('resultProposalSourceUrl'), resultProposalComment:$('resultProposalComment'),
-    rankCompareSearch:$('rankCompareSearch'), rankCompareSearchResults:$('rankCompareSearchResults'), rankCompareSelected:$('rankCompareSelected'), rankCompareStartDate:$('rankCompareStartDate'), rankCompareEndDate:$('rankCompareEndDate'), rankCompareAllRange:$('rankCompareAllRange'), rankCompareStatus:$('rankCompareStatus'), rankCompareChart:$('rankCompareChart'), rankCompareTooltip:$('rankCompareTooltip'), rankCompareLegend:$('rankCompareLegend'),
+    rankCompareSearch:$('rankCompareSearch'), rankCompareSearchResults:$('rankCompareSearchResults'), rankCompareSelected:$('rankCompareSelected'), rankCompareStartDate:$('rankCompareStartDate'), rankCompareEndDate:$('rankCompareEndDate'), rankCompareRange:$('rankCompareRange'), rankCompareStatus:$('rankCompareStatus'), rankCompareChart:$('rankCompareChart'), rankCompareTooltip:$('rankCompareTooltip'), rankCompareTableDetails:$('rankCompareTableDetails'), rankCompareTable:$('rankCompareTable'),
     simSchoolA:$('simSchoolA'), simSchoolAResults:$('simSchoolAResults'), simSchoolB:$('simSchoolB'), simSchoolBResults:$('simSchoolBResults'), ratingA:$('ratingA'), ratingB:$('ratingB'), kValue:$('kValue'), simResult:$('simResult'), adminUnavailable:$('adminUnavailable'),
     loginPanel:$('loginPanel'), loginForm:$('loginForm'), loginEmail:$('loginEmail'), loginPassword:$('loginPassword'), loginMessage:$('loginMessage'),
     showResetButton:$('showResetButton'), resetRequestPanel:$('resetRequestPanel'), resetRequestForm:$('resetRequestForm'), resetEmail:$('resetEmail'),
@@ -76,7 +76,7 @@
     adminMatchKeyword:$('adminMatchKeyword'), adminMatchDate:$('adminMatchDate'), adminMatchTournament:$('adminMatchTournament'), adminMatchSchool:$('adminMatchSchool'),
     adminMatchSearchStatus:$('adminMatchSearchStatus'), adminMatchClear:$('adminMatchClear'), duplicateStatus:$('duplicateStatus'), duplicateScanButton:$('duplicateScanButton'),
     reloadButton:$('reloadButton'), reloadProposalsButton:$('reloadProposalsButton'), proposalAdminList:$('proposalAdminList'), duplicateMergeList:$('duplicateMergeList'), duplicateSelectAll:$('duplicateSelectAll'), duplicateMergeButton:$('duplicateMergeButton'), normalizeTournamentButton:$('normalizeTournamentButton'), normalizeTournamentStatus:$('normalizeTournamentStatus'), aliasPref:$('aliasPref'), aliasNamesContainer:$('aliasNamesContainer'), aliasAddNameButton:$('aliasAddNameButton'), aliasCanonical:$('aliasCanonical'), aliasAddButton:$('aliasAddButton'), aliasCancelEditButton:$('aliasCancelEditButton'), aliasRefreshButton:$('aliasRefreshButton'), aliasMessage:$('aliasMessage'), aliasList:$('aliasList'), aliasListPrefFilter:$('aliasListPrefFilter'), aliasSuggestionList:$('aliasSuggestionList'), tournamentAliasYear:$('tournamentAliasYear'), tournamentAliasName1:$('tournamentAliasName1'), tournamentAliasName2:$('tournamentAliasName2'), tournamentAliasName3:$('tournamentAliasName3'), tournamentAliasName4:$('tournamentAliasName4'), tournamentAliasName5:$('tournamentAliasName5'), tournamentAliasName6:$('tournamentAliasName6'), tournamentAliasCanonical:$('tournamentAliasCanonical'), tournamentAliasSaveButton:$('tournamentAliasSaveButton'), tournamentAliasCancelEditButton:$('tournamentAliasCancelEditButton'), tournamentAliasRefreshButton:$('tournamentAliasRefreshButton'), tournamentAliasMessage:$('tournamentAliasMessage'), tournamentAliasYearFilter:$('tournamentAliasYearFilter'), tournamentAliasList:$('tournamentAliasList'), schoolReplaceFrom:$('schoolReplaceFrom'), schoolReplaceTo:$('schoolReplaceTo'), schoolReplaceMode:$('schoolReplaceMode'), schoolReplacePreviewButton:$('schoolReplacePreviewButton'), schoolReplaceApplyButton:$('schoolReplaceApplyButton'), schoolReplaceStatus:$('schoolReplaceStatus'), schoolReplacePreview:$('schoolReplacePreview'), reloadHistoryButton:$('reloadHistoryButton'), editHistoryList:$('editHistoryList'), heroInitial:$('heroInitial'), heroDivisor:$('heroDivisor'), heroK:$('heroK'), heroFormula:$('heroFormula'), methodKText:$('methodKText'),
-    siteSettingsForm:$('siteSettingsForm'), siteNewTeamRetention:$('siteNewTeamRetention'), siteAutumnQualifierK:$('siteAutumnQualifierK'), siteAutumnRegionalK:$('siteAutumnRegionalK'), siteMeijiJinguK:$('siteMeijiJinguK'), siteSpringKoshienEarlyK:$('siteSpringKoshienEarlyK'), siteSpringKoshienFinalK:$('siteSpringKoshienFinalK'), siteSpringQualifierK:$('siteSpringQualifierK'), siteSpringRegionalK:$('siteSpringRegionalK'), siteSummerQualifierK:$('siteSummerQualifierK'), siteSummerMainEarlyK:$('siteSummerMainEarlyK'), siteSummerMainFinalK:$('siteSummerMainFinalK'), siteKokuspoK:$('siteKokuspoK'), siteSettingsMessage:$('siteSettingsMessage'), matchKValues:$('matchKValues'), recordSearchBlock:$('recordSearchBlock'), ratingHistoryBlock:$('ratingHistoryBlock'), heroRetention:$('heroRetention'), methodRetentionText:$('methodRetentionText')
+    siteSettingsForm:$('siteSettingsForm'), siteNewTeamRetention:$('siteNewTeamRetention'), siteAutumnQualifierK:$('siteAutumnQualifierK'), siteAutumnRegionalK:$('siteAutumnRegionalK'), siteMeijiJinguK:$('siteMeijiJinguK'), siteSpringKoshienEarlyK:$('siteSpringKoshienEarlyK'), siteSpringKoshienFinalK:$('siteSpringKoshienFinalK'), siteSpringQualifierK:$('siteSpringQualifierK'), siteSpringRegionalK:$('siteSpringRegionalK'), siteSummerQualifierK:$('siteSummerQualifierK'), siteSummerMainEarlyK:$('siteSummerMainEarlyK'), siteSummerMainFinalK:$('siteSummerMainFinalK'), siteKokuspoK:$('siteKokuspoK'), siteSettingsMessage:$('siteSettingsMessage'), matchKValues:$('matchKValues'), ratingHistoryBlock:$('ratingHistoryBlock'), heroRetention:$('heroRetention'), methodRetentionText:$('methodRetentionText')
   };
 
   try{
@@ -122,22 +122,7 @@
     if(ia!==undefined)return -1;if(ib!==undefined)return 1;
     return pa.localeCompare(pb,'ja');
   }
-  const REGION_PREFS={
-    '東北':['青森','岩手','宮城','秋田','山形','福島'],
-    '関東':['茨城','栃木','群馬','埼玉','千葉','東京','神奈川'],
-    '甲信越':['山梨','長野','新潟'],
-    '北陸':['富山','石川','福井'],
-    '東海':['岐阜','静岡','愛知','三重'],
-    '中部':['新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重'],
-    '関西':['滋賀','京都','大阪','兵庫','奈良','和歌山','三重'],
-    '近畿':['滋賀','京都','大阪','兵庫','奈良','和歌山'],
-    '中国':['鳥取','島根','岡山','広島','山口'],
-    '四国':['徳島','香川','愛媛','高知'],
-    '九州':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
-    '九州・沖縄':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
-    '九州沖縄':['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'],
-    '中国四国':['鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知']
-  };
+  const REGION_PREFS=RC.REGION_PREFS;
   const canonicalTournament=RC.canonicalTournament;
   function tournamentAliasNameKey(name){return String(name??'').normalize('NFKC').trim().replace(/\s+/g,' ');}
   function rebuildTournamentAliasMap(){
@@ -157,29 +142,18 @@
     const key=`${String(year??'').trim()}||${tournamentAliasNameKey(name)}`;
     return state.tournamentAliasMap.get(key)||canonicalTournament(name);
   }
-  function regionNamesForSchool(school){return Object.entries(REGION_PREFS).filter(([,prefs])=>prefs.includes(school?.pref)).map(([name])=>name);}
-  function schoolMatchesSearch(school,q){
-    const n=normalizeSearchText(q);if(!n)return true;
-    if(normalizeSearchText(school.name).includes(n)||normalizeSearchText(school.pref).includes(n)||[...(school.areas||[])].some(a=>normalizeSearchText(a).includes(n)))return true;
-    // 「神奈川県」「東京都」のように都道府県名に「県・都・府」を付けても探せる
-    const prefBase=/^(.{2,3})[都府県]$/.exec(n)?.[1];
-    if(prefBase&&normalizeSearchText(school.pref)===prefBase)return true;
-    // 地域名でも探せる（「東海」「東海地区」「九州地方」など）。「東海大相模」のように地域名で始まる学校名で、その地域の学校をすべて出さない
-    const region=n.replace(/\s*(?:地区|地方|地域|エリア)$/,"");
-    return Boolean(region)&&regionNamesForSchool(school).some(r=>normalizeSearchText(r).includes(region));
-  }
-  // 検索候補の並び：学校名が一致 → 学校名の先頭が一致 → 学校名に含む → 都道府県・地域で一致（同じ段の中は元の並び）
-  function sortSearchHits(list,q){
-    const n=normalizeSearchText(q);if(!n)return list;
-    const tier=s=>{const name=normalizeSearchText(s.name);return name===n?0:name.startsWith(n)?1:name.includes(n)?2:3;};
-    return list.map((s,i)=>[tier(s),i,s]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]);
-  }
   const schoolKey=RC.schoolKey;
   function formatRating(v){return Number(v).toFixed(1);}
   // 回戦の表記（登録データの「1•2回戦」の • を、日本語の中黒「・」にして表示する。build-static.mjs の stageText と同じ）
   function stageLabel(v){return String(v??'').replace(/•/g,'・');}
   // 日本時間の日付「2026-12-18」（レーティングを計算し直した時刻 built_at から）
   function jstDateOf(iso){const t=Date.parse(iso||'');return Number.isFinite(t)?new Date(t+9*3600e3).toISOString().slice(0,10):'';}
+  // 日付の表記：一覧やグラフは「2026/11/25」、文の中は「2026年11月25日」（build-static.mjs の slashDate・jaDate と同じ）
+  function formatDate(v){return String(v??'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$1/$2/$3');}
+  function jaDate(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v??''));return m?`${Number(m[1])}年${Number(m[2])}月${Number(m[3])}日`:String(v??'');}
+  // 「187勝27敗」。引き分けがあるときだけ「3分」を付ける
+  function recordText(w,l,d){return `${Number(w||0)}勝${Number(l||0)}敗${Number(d||0)?`${Number(d)}分`:''}`;}
+  function schoolGameCount(s){return s?.games?.length||Number(s?.wins||0)+Number(s?.losses||0)+Number(s?.draws||0);}
   function formatDelta(v){const n=Number(v||0);if(Math.abs(n)<.05)return '±0.0';return `${n>0?'+':''}${n.toFixed(1)}`;}
   function deltaClass(v){return v>.05?'delta-positive':v<-.05?'delta-negative':'';}
   function expectation(a,b){return RC.expectation(a,b,ratingCfg.divisor);}
@@ -457,7 +431,7 @@
     if(ok)await persistRatingCache();
   }
 
-  function markMatchDataChanged(){state.rankSnapshotCache.clear();state.historicalRankingCache.clear();state.duplicateCacheDirty=true;state.matchSortCache=null;state.schoolSelectPopulated=false;}
+  function markMatchDataChanged(){state.rankSnapshotCache.clear();state.historicalRankingCache.clear();state.duplicateCacheDirty=true;state.matchSortCache=null;}
   function rebuildFromLocalMatches(deferSecondary=true){const r=buildRatings(state.matches);state.schoolMap=r.map;state.schools=r.schools;state.ranking=r.publicSchools;state.prefs=buildPrefStats(r.schools);state.missingTournamentTypeCount=state.matches.filter(m=>!m.tournament_type).length;state.fullMatchesLoaded=true;state.cacheMode=false;markMatchDataChanged();setDataStatus(`${state.matches.length.toLocaleString('ja-JP')}試合`);renderAll(deferSecondary);}
   async function loadMatches(){state.fullMatchesLoaded=false;const ok=await ensureFullMatches('全試合');if(ok&&state.session?.user&&state.ratingCacheAvailable)await persistRatingCache({silent:true});return ok;}
   function setDataStatus(t){els.dataStatus.textContent=t;}
@@ -496,8 +470,9 @@
   const LAZY_SECTION_RENDERERS={
     'pref-share-trend':()=>renderPrefShareTrend(),
     'prefectures':()=>renderPrefCards(),
-    'schools':()=>{renderSchoolSelect(false);renderSchoolProfile();},
+    'schools':()=>renderSchoolProfile(),
     'rank-compare':()=>{renderRankCompareSelected();renderRankCompareChart();},
+    'simulator':()=>fillSimDefaults(),
     'admin':()=>{renderAdminMatches();renderAliasSuggestions();syncSiteSettingsForm();}
   };
   function sectionNearViewport(el,margin=650){if(!el||el.classList.contains('hidden'))return false;const r=el.getBoundingClientRect();return r.bottom>=-margin&&r.top<=window.innerHeight+margin;}
@@ -536,7 +511,7 @@
     const matchCount=state.fullMatchesLoaded?state.matches.length:Number(state.cacheActualMeta?.match_count??state.cacheMeta?.match_count??0);
     const activeCount=state.fullMatchesLoaded?state.schools.filter(s=>!s.isJoint&&hasOfficialGameInPastYear(s)).length:Number(state.cacheMeta?.active_school_count||state.schools.filter(s=>!s.isJoint&&s.activeLastYear).length);
     const latest=state.fullMatchesLoaded?state.matches.map(m=>m.date).filter(Boolean).sort().at(-1):(state.cacheActualMeta?.latest_match_date||state.cacheMeta?.latest_match_date);
-    if(els.matchCount)els.matchCount.textContent=Number(matchCount||0).toLocaleString('ja-JP');if(els.dataUpdated)els.dataUpdated.textContent=jstDateOf(state.cacheMeta?.built_at)||'—';els.schoolCount.textContent=Number(activeCount||0).toLocaleString('ja-JP');if(els.prefCount)els.prefCount.textContent=state.prefs.length.toLocaleString('ja-JP');els.latestMatchDate.textContent=latest||'—';
+    if(els.matchCount)els.matchCount.textContent=Number(matchCount||0).toLocaleString('ja-JP');if(els.dataUpdated)els.dataUpdated.textContent=formatDate(jstDateOf(state.cacheMeta?.built_at))||'—';els.schoolCount.textContent=Number(activeCount||0).toLocaleString('ja-JP');if(els.prefCount)els.prefCount.textContent=state.prefs.length.toLocaleString('ja-JP');els.latestMatchDate.textContent=formatDate(latest)||'—';
   }
   function renderPrefFilter(){
     if(!els.rankingPrefOptions)return;
@@ -618,25 +593,38 @@
     const selectedPrefs=state.selectedRankingPrefs;
     const activeCutoff=oneYearBefore(date),activeOnly=Boolean(els.rankingActiveOnly?.checked);
     const rankScope=source.filter(s=>!selectedPrefs.size||selectedPrefs.has(canonicalPref(s.pref))).map((s,i)=>({...s,displayRank:selectedPrefs.size?i+1:(s.snapshotRank??(isAdmin()?s.allRank:s.publicRank))}));
-    const allRows=rankScope.filter(s=>schoolMatchesSearch(s,q)&&(minRating===null||!Number.isFinite(minRating)||s.rating>=minRating)&&(maxRating===null||!Number.isFinite(maxRating)||s.rating<=maxRating)&&(!activeOnly||!isInactiveAt(s,activeCutoff)));
+    const hits=q?new Set(RC.searchSchools(rankScope,q)):null;
+    const allRows=rankScope.filter(s=>(!hits||hits.has(s))&&(minRating===null||!Number.isFinite(minRating)||s.rating>=minRating)&&(maxRating===null||!Number.isFinite(maxRating)||s.rating<=maxRating)&&(!activeOnly||!isInactiveAt(s,activeCutoff)));
     const plot=ratingPlotScale(rankScope);
     const total=allRows.length,pageSize=[20,50,100].includes(Number(state.rankingPageSize))?Number(state.rankingPageSize):20;
     const totalPages=Math.max(1,Math.ceil(total/pageSize));
     state.rankingPage=Math.min(Math.max(1,Number(state.rankingPage)||1),totalPages);
     const start=(state.rankingPage-1)*pageSize,rows=allRows.slice(start,start+pageSize);
-    els.rankingBody.innerHTML=rows.length?rows.map(s=>`<tr class="js-ranking-school${Number(s.displayRank)<=3?' is-top':''}"><td>${s.displayRank}</td><td class="ranking-school-cell">${rankingSchoolNameHtml(s)}${s.isJoint?' <span class="joint-badge">合同</span>':''}${inactiveBadgeHtml(s,activeCutoff)}<span class="ranking-pref-sub">${escapeHtml(s.pref)}</span></td><td class="col-pref">${escapeHtml(s.pref)}</td><td class="rating-cell">${formatRating(s.rating)}</td><td class="col-plot">${ratingPlotHtml(s.rating,plot)}</td><td class="${deltaClass(s.lastDelta)}">${formatDelta(s.lastDelta)}</td><td class="ranking-form">${formMarks(s.form)}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">該当する学校がありません。</td></tr>';
+    els.rankingBody.innerHTML=rows.length?rows.map(s=>`<tr class="js-ranking-school${Number(s.displayRank)<=3?' is-top':''}"><td>${s.displayRank}</td><td class="ranking-school-cell">${rankingSchoolNameHtml(s)}${s.isJoint?' <span class="joint-badge">合同</span>':''}${inactiveBadgeHtml(s,activeCutoff)}<span class="ranking-pref-sub">${escapeHtml(s.pref)}</span></td><td class="col-pref">${escapeHtml(s.pref)}</td><td class="rating-cell">${formatRating(s.rating)}</td><td class="col-plot">${ratingPlotHtml(s.rating,plot)}</td><td class="${deltaClass(s.lastDelta)}">${formatDelta(s.lastDelta)}</td><td class="ranking-form">${formMarks(s.form)}</td></tr>`).join(''):`<tr><td colspan="7" class="empty">${q?`「${escapeHtml(els.searchInput.value.trim())}」に一致する学校は、ランキング（レーティング${PUBLIC_RATING_MIN}以上）にありません。`:'該当する学校がありません。絞り込みの条件を変えてみてください。'}</td></tr>`;
+    renderRankingOthers(q,total);
     if(els.rankingPageSize)els.rankingPageSize.value=String(pageSize);
     if(els.rankingPrev)els.rankingPrev.disabled=state.rankingPage<=1;
     if(els.rankingNext)els.rankingNext.disabled=state.rankingPage>=totalPages||total===0;
     renderRankingPageNumbers(totalPages,total);
     if(els.rankingPageStatus)els.rankingPageStatus.textContent=total?`${state.rankingPage} / ${totalPages}ページ（${start+1}〜${Math.min(start+pageSize,total)}件目）`:'0件';
     const rangeLabel=`${minRating!==null&&Number.isFinite(minRating)?formatRating(minRating):'下限なし'}〜${maxRating!==null&&Number.isFinite(maxRating)?formatRating(maxRating):'上限なし'}`;
-    const dateLabel=date?`${date} 全試合終了時点`:'最新';
+    const dateLabel=date?`${jaDate(date)}までの全試合を反映した`:'最新の';
     const prefLabel=selectedPrefs.size?[...selectedPrefs].join('・'):'全国';
-    els.rankingFootnote.textContent=isAdmin()?`${dateLabel}の管理者ランキング（${prefLabel}）：該当 ${total}チーム。レーティング範囲 ${rangeLabel}。`:`${dateLabel}のランキング（${prefLabel}）：${Number(total).toLocaleString('ja-JP')}校を掲載（レーティング${PUBLIC_RATING_MIN}以上）${(minRating!==null&&Number.isFinite(minRating))||(maxRating!==null&&Number.isFinite(maxRating))?`。絞り込み：${rangeLabel}`:''}${activeOnly?'。直近1年に試合のある学校のみ表示':''}。`;
+    els.rankingFootnote.textContent=isAdmin()?`${dateLabel}管理者ランキング（${prefLabel}）：該当 ${total}チーム。レーティング範囲 ${rangeLabel}。`:`${dateLabel}ランキング（${prefLabel}）：${Number(total).toLocaleString('ja-JP')}チームを掲載（レーティング${PUBLIC_RATING_MIN}以上。合同チームを含む）${(minRating!==null&&Number.isFinite(minRating))||(maxRating!==null&&Number.isFinite(maxRating))?`。絞り込み：${rangeLabel}`:''}${activeOnly?'。直近1年に試合のある学校のみ表示':''}。`;
     els.rankingBody.querySelectorAll('.js-ranking-school').forEach((r,i)=>r.onclick=e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigateToSchool(rows[i].key);});
     updateRankingFilterToggle();
     syncRatingPlotHead(plot);
+  }
+  // 検索した名前の学校がランキング（1500以上）に載っていないとき、戦績を見られる学校を案内する
+  function renderRankingOthers(q,total){
+    const box=els.rankingOthers;if(!box)return;
+    const found=q&&!isAdmin()&&state.rankingDateIsLatest&&featureVisible('record_search')&&featureVisible('school_details')
+      ?RC.searchSchools(state.schools.filter(s=>!s.isJoint&&!canViewSchoolRating(s)),q,true):[];
+    box.classList.toggle('hidden',!found.length);
+    if(!found.length){box.innerHTML='';return;}
+    const shown=found.slice(0,8);
+    box.innerHTML=`<span>${total?'ほかに、':''}ランキング対象外（レーティング${PUBLIC_RATING_MIN}未満）で、戦績を見られる学校：</span>${shown.map((s,i)=>`<button class="text-link" type="button" data-index="${i}">${escapeHtml(s.name)}（${escapeHtml(s.pref)}）</button>`).join('')}${found.length>shown.length?`<span>ほか${found.length-shown.length}校</span>`:''}`;
+    box.querySelectorAll('button').forEach(b=>b.onclick=()=>navigateToSchool(shown[Number(b.dataset.index)].key));
   }
   function renderRankingPageNumbers(totalPages,total){
     if(!els.rankingPageNumbers)return;
@@ -743,24 +731,19 @@
     }
   }
 
-  function renderSchoolSelect(forceFull=false){
-    if(!els.schoolSelect)return;
-    const previous=state.selectedSchoolKey||els.schoolSelect.value,source=ratingVisibleSchools();
-    if(forceFull)state.schoolSelectPopulated=true;
-    if(!state.schoolSelectPopulated){
-      const current=resolveSchool(previous)||source[0]||null;
-      const label=isAdmin()?'学校名検索を推奨（クリックで全校候補を読込）':'学校名検索を推奨（クリックで候補を読込）';
-      els.schoolSelect.innerHTML=`<option value="">${label}</option>`+(current?`<option value="${escapeHtml(current.key)}">${escapeHtml(current.name)}（${escapeHtml(current.pref)}）</option>`:'');
-      if(current){els.schoolSelect.value=current.key;state.selectedSchoolKey=current.key;}
-      return;
-    }
-    els.schoolSelect.innerHTML=`<option value="">${isAdmin()?'全校から選択（管理者）':'レーティング1500以上から選択'}</option>`+source.map(s=>`<option value="${escapeHtml(s.key)}">${escapeHtml(s.name)}（${escapeHtml(s.pref)}）${isAdmin()&&s.rating<PUBLIC_RATING_MIN?' · '+formatRating(s.rating):''}</option>`).join('');
-    if(source.some(s=>s.key===previous))els.schoolSelect.value=previous;
+  // 学校詳細で検索できる学校。「1500未満の学校の検索」を公開しているときは全校、していないときはランキングの掲載校だけ
+  function searchableSchools(){return featureVisible('record_search')?state.schools:ratingVisibleSchools();}
+  function hideSchoolSearchResults(){state.schoolSearchHits=[];if(els.schoolSearchResults){els.schoolSearchResults.classList.add('hidden');els.schoolSearchResults.innerHTML='';}}
+  function renderSchoolSearch(){
+    if(!els.schoolSearch||!els.schoolSearchResults)return;
+    const q=normalizeSearchText(els.schoolSearch.value);if(!q){hideSchoolSearchResults();return;}
+    if(!state.ready){els.schoolSearchResults.innerHTML='<div class="school-search-empty">データを読み込んでいます…</div>';els.schoolSearchResults.classList.remove('hidden');return;}
+    const hits=RC.searchSchools(searchableSchools(),q).slice(0,30);state.schoolSearchHits=hits;
+    els.schoolSearchResults.innerHTML=hits.length?hits.map(s=>`<button class="school-search-item" type="button"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · ${canViewSchoolRating(s)?`レーティング ${formatRating(s.rating)}${s.publicRank?` · 全国${s.publicRank}位`:''}`:'戦績のみ'} · ${schoolGameCount(s)}試合</span></button>`).join(''):'<div class="school-search-empty">該当する学校がありません。学校名の一部だけで探してみてください。</div>';
+    els.schoolSearchResults.classList.remove('hidden');
+    els.schoolSearchResults.querySelectorAll('.school-search-item').forEach((b,i)=>b.onclick=()=>selectSchoolSearchHit(i));
   }
-  function renderSchoolSearch(){const q=normalizeSearchText(els.schoolSearch.value);if(!q){state.schoolSearchHits=[];els.schoolSearchResults.classList.add('hidden');els.schoolSearchResults.innerHTML='';return;}const source=ratingVisibleSchools(),hits=sortSearchHits(source.filter(s=>schoolMatchesSearch(s,q)),q).slice(0,20);state.schoolSearchHits=hits;els.schoolSearchResults.innerHTML=hits.length?hits.map(s=>`<button class="school-search-item" type="button"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · レーティング ${formatRating(s.rating)}${isAdmin()&&s.rating<PUBLIC_RATING_MIN?' · 管理者表示':''}</span></button>`).join(''):`<div class="school-search-empty">${isAdmin()?'該当する学校がありません。':`レーティング${PUBLIC_RATING_MIN}以上の学校に該当しません。下の「戦績を探す」では全校を検索できます。`}</div>`;els.schoolSearchResults.classList.remove('hidden');els.schoolSearchResults.querySelectorAll('.school-search-item').forEach((b,i)=>b.onclick=()=>selectSchoolSearchHit(i));}
-  function renderRecordSchoolSearch(){const q=normalizeSearchText(els.recordSchoolSearch?.value);if(!els.recordSchoolSearchResults)return;if(!q){state.recordSearchHits=[];els.recordSchoolSearchResults.classList.add('hidden');els.recordSchoolSearchResults.innerHTML='';return;}const hits=sortSearchHits(state.schools.filter(s=>schoolMatchesSearch(s,q)),q).slice(0,30);state.recordSearchHits=hits;els.recordSchoolSearchResults.innerHTML=hits.length?hits.map(s=>`<button class="school-search-item" type="button"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · ${(s.games?.length||(Number(s.wins||0)+Number(s.losses||0)+Number(s.draws||0)))}試合${canViewSchoolRating(s)?` · レーティング ${formatRating(s.rating)}`:' · レーティング非公開'}</span></button>`).join(''):'<div class="school-search-empty">該当する学校がありません。</div>';els.recordSchoolSearchResults.classList.remove('hidden');els.recordSchoolSearchResults.querySelectorAll('.school-search-item').forEach((b,i)=>b.onclick=()=>selectRecordSearchHit(i));}
-  function selectRecordSearchHit(index){const school=state.recordSearchHits[index];if(!school)return;openSchool(school.key,true);els.recordSchoolSearch.value='';state.recordSearchHits=[];els.recordSchoolSearchResults.classList.add('hidden');}
-  function selectSchoolSearchHit(index){const school=state.schoolSearchHits[index];if(!school)return;openSchool(school.key,true);els.schoolSearch.value='';state.schoolSearchHits=[];els.schoolSearchResults.classList.add('hidden');}
+  function selectSchoolSearchHit(index){const school=state.schoolSearchHits[index];if(!school)return;els.schoolSearch.value='';hideSchoolSearchResults();navigateToSchool(school.key);}
   function resolveSchool(key){if(!key)return null;if(state.schoolMap.has(key))return state.schoolMap.get(key);const raw=String(key);try{const parts=raw.split('::');if(parts.length===2){const normalized=schoolKey(decodeURIComponent(parts[1]),decodeURIComponent(parts[0]));if(state.schoolMap.has(normalized))return state.schoolMap.get(normalized);}}catch(_e){}return state.schools.find(s=>s.key===raw)||null;}
   /* ===== rev48: 学校ページのURL共有 / アンカー位置ずれ補正 / スマホ絞り込み ===== */
   const BASE_TITLE=document.title;
@@ -774,8 +757,9 @@
     if(!hashHasSchool(hash))return null;
     const p=new URLSearchParams(String(hash).replace(/^#/,''));const name=(p.get('school')||'').trim(),pref=(p.get('pref')||'').trim();if(!name)return null;
     if(pref){const hit=resolveSchool(`${encodeURIComponent(pref)}::${encodeURIComponent(name)}`)||resolveSchool(schoolKey(name,pref));if(hit)return hit;}
-    const n=normalizeSearchText(name);
-    return state.schools.filter(s=>normalizeSearchText(s.name)===n&&(!pref||canonicalPref(s.pref)===canonicalPref(pref))).sort((a,b)=>(a.allRank||999999)-(b.allRank||999999))[0]||null;
+    // 「白鴎」と「白鷗」、「〇〇高校」のような書き方の違いは、同じ学校とみなす
+    const same=state.schools.filter(s=>RC.schoolNameSearchTier(s.name,name)===0&&(!pref||canonicalPref(s.pref)===canonicalPref(pref)));
+    return same.sort((a,b)=>Number(b.name===name)-Number(a.name===name)||(a.allRank||999999)-(b.allRank||999999))[0]||null;
   }
   // 学校ごとのページ（build-static.mjs が作る schools/<県>/<学校>/）。公開中のランキングに載っている、合同チームでない学校だけにある
   function staticSchoolPath(s){const cur=s&&state.schoolMap.get(s.key);if(isAdmin()||!cur||cur.isJoint||!cur.publicRank||!(cur.rating>=PUBLIC_RATING_MIN))return null;return `schools/${encodeURIComponent(cur.pref)}/${encodeURIComponent(cur.name)}/`;}
@@ -788,6 +772,7 @@
   function inactiveBadgeHtml(s,cutoff){if(!isInactiveAt(s,cutoff))return '';const [y,m,d]=String(schoolLastGameDate(s)).split('-').map(Number);return ` <span class="inactive-badge" title="最後の公式戦：${y}年${m}月${d}日">1年以上試合なし</span>`;}
   function setSchoolTitle(school){if(school)document.title=`${school.name}（${school.pref}）| 高校野球レーティング`;}
   function replaceSchoolUrl(school){const h=schoolHashFor(school.key);if(location.hash!==h){try{history.replaceState(history.state,'',h);}catch(_e){}}}
+  // 学校を選んだとき：URL の # を変えて開く（ブラウザの「戻る」で、前に見ていた学校やランキングへ戻れる）
   function navigateToSchool(key){const h=schoolHashFor(key);if(location.hash===h)openSchool(key,true,{updateUrl:false});else location.hash=h;}
   function prepareSectionsBefore(target){
     // 目的のセクションより上にある遅延描画セクションを先に描画し、スクロール後に位置がずれないようにする
@@ -844,48 +829,59 @@
     if(els.rankingActiveOnly?.checked)n++;
     btn.textContent=n?`絞り込み（${n}）`:'絞り込み';btn.classList.toggle('has-active',n>0);
   }
-  // URL で指定された学校が見つからないとき：案内を出し、「戦績を探す」に学校名を入れて検索結果を見せる
+  // URL で指定された学校が見つからないとき：案内を出し、「学校を探す」に学校名を入れて検索結果を見せる
   function showSchoolNotFound(hash){
     const box=document.getElementById('schoolNotFound');if(!box)return;
     const p=new URLSearchParams(String(hash).replace(/^#/,'')),name=(p.get('school')||'').trim(),pref=(p.get('pref')||'').trim();
-    const canSearch=Boolean(name&&els.recordSchoolSearch&&featureVisible('record_search'));
-    // 「横浜高」「○○高校」のような書き方でも見つかるよう、末尾の「高」「高校」「高等学校」を外した名前でも探す
-    const query=canSearch?[name,name.replace(/(?:高等学校|高校|高)$/,'')].find(q=>q&&state.schools.some(s=>schoolMatchesSearch(s,q))):null;
-    box.textContent=`「${name}${pref?`（${pref}）`:''}」に一致する学校が見つかりませんでした。学校名の表記が変わった可能性があります。${query?`「戦績を探す」で「${query}」を検索した結果を表示しています。`:canSearch?'「戦績を探す」で別の表記を検索してみてください。':''}`;
+    const query=name&&els.schoolSearch?RC.resolveSchoolQuery(searchableSchools(),name):null;
+    box.textContent=`「${name}${pref?`（${pref}）`:''}」に一致する学校が見つかりませんでした。学校名の表記が変わった可能性があります。${query?`「学校を探す」に「${query}」の検索結果を表示しています。`:'「学校を探す」で別の表記を試してみてください。'}`;
     box.classList.remove('hidden');
-    if(query){els.recordSchoolSearch.value=query;renderRecordSchoolSearch();}
+    if(query){els.schoolSearch.value=query;renderSchoolSearch();}
+  }
+  // 最初の表示：URL の # で学校や見出しが指定されていればそこへ。なければ「?q=学校名」の検索
+  function applyFirstRoute(){if(!applyHashRoute({initial:true})&&!hashHasSchool(location.hash))applySearchQuery();}
+  // 学校別ページなどの検索欄から「?q=学校名」で来たとき：1校に決まればその学校を開き、決まらなければ検索結果を見せる
+  function applySearchQuery(){
+    const q=(new URLSearchParams(location.search).get('q')||'').trim(),section=document.getElementById('schools');
+    if(!q||!state.ready||!els.schoolSearch||!section||section.classList.contains('hidden')||!featureVisible('school_details'))return false;
+    const list=searchableSchools(),query=RC.resolveSchoolQuery(list,q)||q,exact=list.filter(s=>RC.schoolNameSearchTier(s.name,query)===0);
+    prepareSectionsBefore(section);
+    if(exact.length===1){try{history.replaceState(history.state,'',location.pathname);}catch(_e){}openSchool(exact[0].key,false);}else{els.schoolSearch.value=query;renderSchoolSearch();}
+    if(!userInteractedBeforeReady)scrollToSection(section,{keepAligned:true});
+    return true;
   }
   function hideSchoolNotFound(){const box=document.getElementById('schoolNotFound');if(box&&!box.classList.contains('hidden')){box.classList.add('hidden');box.textContent='';}}
-  function openSchool(key,scroll=false,opts={}){if(!featureVisible('school_details'))return;const school=resolveSchool(key);if(!school)return;hideSchoolNotFound();state.selectedSchoolKey=school.key;renderSchoolSelect(false);if(state.schoolSelectPopulated&&ratingVisibleSchools().some(s=>s.key===school.key))els.schoolSelect.value=school.key;renderSchoolProfile();setSchoolTitle(school);if(opts.updateUrl!==false)replaceSchoolUrl(school);if(scroll){const target=document.querySelector('#schools');if(target){prepareSectionsBefore(target);requestAnimationFrame(()=>scrollToSection(target,{smooth:true}));}}}
+  function openSchool(key,scroll=false,opts={}){if(!featureVisible('school_details'))return;const school=resolveSchool(key);if(!school)return;hideSchoolNotFound();state.selectedSchoolKey=school.key;renderSchoolProfile();setSchoolTitle(school);if(opts.updateUrl!==false)replaceSchoolUrl(school);if(scroll){const target=document.querySelector('#schools');if(target){prepareSectionsBefore(target);requestAnimationFrame(()=>scrollToSection(target,{smooth:true}));}}}
   function renderSchoolProfile(){
-    const school=state.schoolMap.get(state.selectedSchoolKey)||state.schoolMap.get(els.schoolSelect.value)||ratingVisibleSchools()[0]||state.schools[0];
-    if(!school){els.schoolName.textContent='試合データがありません';els.historyChart.innerHTML='';els.recentMatches.innerHTML='<div class="empty">試合データがありません。</div>';return;}
+    const school=state.schoolMap.get(state.selectedSchoolKey)||ratingVisibleSchools()[0]||state.schools[0];
+    if(!school){els.schoolName.textContent='試合データがありません';clearChart(els.historyChart);els.recentMatches.innerHTML='<div class="empty">試合データがありません。</div>';return;}
     state.selectedSchoolKey=school.key;els.schoolPref.textContent=school.pref;els.schoolName.textContent=school.name;
     const gameCount=state.fullMatchesLoaded?school.games.length:Number(school.wins||0)+Number(school.losses||0)+Number(school.draws||0);
-    els.schoolRecord.textContent=`${gameCount}試合 ${school.wins}勝 ${school.losses}敗 ${school.draws}分${school.isJoint?' · 合同チーム':''}`;
+    els.schoolRecord.textContent=`${gameCount}試合 ${recordText(school.wins,school.losses,school.draws)}${school.isJoint?' · 合同チーム':''}`;
     // 学校ページ（大会別の成績・よく対戦する相手。共有用）へのリンク。公開中のランキングに載っている学校だけ
     if(els.schoolPageLink){const page=staticSchoolPath(school);els.schoolPageLink.classList.toggle('hidden',!page);if(page)els.schoolPageLink.href=page;}
-    const ratingVisible=canViewSchoolRating(school);els.schoolRating.textContent=ratingVisible?formatRating(school.rating):'非公開';els.schoolRank.textContent=ratingVisible?`${isAdmin()?school.allRank:school.publicRank}位`:'—';if(els.schoolPrefRankLabel)els.schoolPrefRankLabel.textContent=`${prefScope(school.pref)}順位`;if(els.schoolPrefRank)els.schoolPrefRank.textContent=ratingVisible&&school.prefRank?`${school.prefRank}位`:'—';els.schoolDelta.textContent=ratingVisible?formatDelta(school.lastDelta):'—';els.schoolDelta.className=ratingVisible?deltaClass(school.lastDelta):'';els.schoolForm.innerHTML=formMarks(school.form);
+    const ratingVisible=canViewSchoolRating(school);els.schoolLayout?.classList.toggle('is-record-only',!ratingVisible);els.schoolRating.textContent=ratingVisible?formatRating(school.rating):'非公開';els.schoolRank.textContent=ratingVisible?`${isAdmin()?school.allRank:school.publicRank}位`:'—';if(els.schoolPrefRankLabel)els.schoolPrefRankLabel.textContent=`${prefScope(school.pref)}順位`;if(els.schoolPrefRank)els.schoolPrefRank.textContent=ratingVisible&&school.prefRank?`${school.prefRank}位`:'—';els.schoolDelta.textContent=ratingVisible?formatDelta(school.lastDelta):'—';els.schoolDelta.className=ratingVisible?deltaClass(school.lastDelta):'';els.schoolForm.innerHTML=formMarks(school.form);
+    renderYearRecords([]);
     const detail=state.fullMatchesLoaded?null:schoolDetailFor(school);
     if(!state.fullMatchesLoaded&&!detail){
       if(schoolDetailAvailable(school)){
         // 学校別データ（数KB）を読んでから表示する。読めなければ下の「履歴を読み込む」に切り替わる
         if(els.historyRangeStatus)els.historyRangeStatus.textContent='試合履歴を読み込み中…';
-        els.historyChart.innerHTML='<text x="360" y="110" text-anchor="middle" class="chart-private">読み込み中…</text>';
+        chartMessage(els.historyChart,'読み込み中…');
         renderMatchFilters([]);
         els.recentMatches.innerHTML='<div class="empty">試合履歴を読み込み中…</div>';
         loadSchoolDetail(school).then(()=>{if(state.selectedSchoolKey===school.key&&!state.fullMatchesLoaded)renderSchoolProfile();});
         return;
       }
       if(els.historyRangeStatus)els.historyRangeStatus.textContent='詳細履歴は必要なときだけ読み込みます。';
-      els.historyChart.innerHTML='<text x="360" y="110" text-anchor="middle" class="chart-private">「この学校の履歴を読み込む」で推移を表示できます</text>';
+      chartMessage(els.historyChart,'「履歴を読み込む」で推移を表示します');
       renderMatchFilters([]);
       els.recentMatches.innerHTML='<div class="empty lazy-detail-box">試合履歴とレーティング推移は、全試合データを読み込むと表示されます（数秒かかります）。<br><button id="schoolLoadFullHistory" class="btn secondary small" type="button">この学校の履歴を読み込む</button></div>';
       els.recentMatches.querySelector('#schoolLoadFullHistory')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;const key=school.key;const ok=await ensureFullMatches('学校詳細用の全試合');if(ok){state.selectedSchoolKey=key;renderSchoolProfile();}});
       return;
     }
     const games=detail?detail.games:school.games,history=detail?detail.history:school.history;
-    renderHistoryChart(history,ratingVisible);renderMatchFilters(games);renderRecentMatches(games,ratingVisible);
+    renderHistoryChart(history,ratingVisible,games);renderMatchFilters(games);renderRecentMatches(games,ratingVisible);renderYearRecords(ratingVisible?[]:games);
   }
   // ---------- 学校別データ（data/schools/*.json。build-static.mjs が作る） ----------
   // 全試合（数MB）を読み込まずに、1校分の試合とレーティング推移だけを読む。
@@ -922,14 +918,31 @@
     state.schoolDetailPromises.set(key,promise);
     return promise;
   }
-  function renderMatchFilters(games){if(!els.matchYearFilter)return;const old=els.matchYearFilter.value,years=[...new Set(games.map(g=>String(g.match.date||'').slice(0,4)).filter(Boolean))].sort().reverse();els.matchYearFilter.innerHTML='<option value="">全期間</option>'+years.map(y=>`<option value="${y}">${y}年</option>`).join('');if(years.includes(old))els.matchYearFilter.value=old;}
+  function gameYears(games){return [...new Set(games.map(g=>String(g.match.date||'').slice(0,4)).filter(Boolean))].sort().reverse();}
+  function yearRecordText(games,year){const count=r=>games.filter(g=>g.result===r&&String(g.match.date||'').startsWith(year)).length;return recordText(count('W'),count('L'),count('D'));}
+  function renderMatchFilters(games){if(!els.matchYearFilter)return;const old=els.matchYearFilter.value,years=gameYears(games);els.matchYearFilter.innerHTML='<option value="">全期間</option>'+years.map(y=>`<option value="${y}">${y}年（${yearRecordText(games,y)}）</option>`).join('');if(years.includes(old))els.matchYearFilter.value=old;}
+  // レーティング1500未満の学校：順位や推移の代わりに、年ごとの成績と夏の大会の最後の試合を出す
+  function renderYearRecords(games){
+    const box=document.getElementById('schoolYearRecords');if(!box)return;
+    const rows=gameYears(games).map(y=>{
+      const last=games.filter(g=>String(g.match.date).startsWith(y)&&/^summer_/.test(effectiveTournamentType(g.match)||'')).at(-1);
+      return `<tr><th scope="row">${y}年</th><td>${yearRecordText(games,y)}</td><td>${last?`<span class="match-result-${last.result}">${resultMark(last.result)}</span> ${escapeHtml(last.opponent)} <span class="match-score">${last.scored} - ${last.allowed}</span>${last.match.stage?`（${escapeHtml(stageLabel(last.match.stage))}）`:''}`:'—'}</td></tr>`;
+    });
+    box.innerHTML=rows.length?`<h4>年ごとの成績</h4><div class="table-card"><table><thead><tr><th scope="col">年</th><th scope="col">成績</th><th scope="col">夏の大会の最後の試合</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'';
+  }
   function renderRecentMatches(games,publicRating=true){
     const year=els.matchYearFilter?.value||'';const list=[...games].filter(g=>!year||String(g.match.date).startsWith(year)).reverse();
     if(!list.length){els.recentMatches.innerHTML='<div class="empty">試合がありません。</div>';return;}
     const showK=featureVisible('k_values');
-    els.recentMatches.innerHTML=list.map(game=>{const m=game.match,sourceUrl=safeHttpUrl(m.source_url),source=sourceUrl?` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">出典</a>`:'',kText=showK?` · K=${inferK(m)}`:'',regressionText=publicRating&&Number(game.postNewTeamTransitions)>0?`<div class="match-meta">試合終了後に平均回帰 ${game.postNewTeamTransitions}回：${formatRating(game.matchAfter)} → ${formatRating(game.regressionTo)}</div>`:'';return `<div class="match-row"><div class="match-meta">${escapeHtml(m.date)} · ${escapeHtml(m.tournament)} ${escapeHtml(stageLabel(m.stage))}${source}${kText}</div><strong class="match-result-${game.result}">${resultMark(game.result)}　<button class="school-link js-open-opponent" type="button">${escapeHtml(game.opponent)}</button>　${game.scored} - ${game.allowed}</strong>${publicRating?`<div class="match-meta">試合による変動：${formatRating(game.before)} → ${formatRating(game.after)}（${formatDelta(game.delta)}）</div>${regressionText}`:''}<div class="match-actions">${state.session?.user?`<button class="btn secondary small js-edit-record" data-id="${escapeHtml(m.id)}" type="button">この戦績を編集</button>`:''}</div></div>`;}).join('');
+    els.recentMatches.innerHTML=list.map(game=>{
+      const m=game.match,sourceUrl=safeHttpUrl(m.source_url),source=sourceUrl?` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">出典</a>`:'',kText=showK?` · K=${inferK(m)}`:'';
+      const change=publicRating?`<span class="match-change" title="この試合の前後のレーティング">${formatRating(game.before)} → ${formatRating(game.after)} <b class="${deltaClass(game.delta)}">${formatDelta(game.delta)}</b></span>`:'';
+      const regression=publicRating&&Number(game.postNewTeamTransitions)>0?`<div class="match-meta">この試合の後、新チームへの移行：${formatRating(game.matchAfter)} → ${formatRating(game.regressionTo)}</div>`:'';
+      const edit=isAdmin()?`<div class="match-actions"><button class="btn secondary small js-edit-record" data-id="${escapeHtml(m.id)}" type="button">この戦績を編集</button></div>`:'';
+      return `<div class="match-row"><div class="match-meta">${escapeHtml(formatDate(m.date))} · ${escapeHtml(m.tournament)} ${escapeHtml(stageLabel(m.stage))}${source}${kText}</div><div class="match-main"><strong class="match-result-${game.result}">${resultMark(game.result)} <button class="school-link js-open-opponent" type="button">${escapeHtml(game.opponent)}</button> <span class="match-score">${game.scored} - ${game.allowed}</span></strong>${change}</div>${regression}${edit}</div>`;
+    }).join('');
     els.recentMatches.scrollTop=0;
-    els.recentMatches.querySelectorAll('.js-open-opponent').forEach((b,i)=>b.onclick=()=>openSchool(list[i].opponentKey,false));
+    els.recentMatches.querySelectorAll('.js-open-opponent').forEach((b,i)=>b.onclick=()=>navigateToSchool(list[i].opponentKey));
     els.recentMatches.querySelectorAll('.js-edit-record').forEach(b=>b.onclick=()=>startEdit(b.dataset.id));
   }
 
@@ -949,12 +962,12 @@
     }
     if(state.historyYears==='newteam'){
       const autumnStarts=actual.filter(p=>p.eventType!=='regression'&&p.isAutumnFirstGame);
-      if(!autumnStarts.length)return {points:[],actualCount:0,start:null,end,label:'新体制以降',missingNewTeam:true};
+      if(!autumnStarts.length)return {points:[],actualCount:0,start:null,end,label:'新チーム以降',missingNewTeam:true};
       const first=autumnStarts.at(-1),start=parseLocalDate(first.date);
       const inRange=actual.filter(p=>parseLocalDate(p.date)>=start&&parseLocalDate(p.date)<=end).map(p=>({...p,synthetic:false}));
       const points=[...inRange];
       if(points.length){const last=points.at(-1);if(parseLocalDate(last.date)<end)points.push({...last,date:toDateString(end),synthetic:true,opponent:null});}
-      return {points,actualCount:matchCount(inRange),start,end,label:'新体制以降'};
+      return {points,actualCount:matchCount(inRange),start,end,label:'新チーム以降'};
     }
     const years=Math.max(1,Number(state.historyYears)||1),start=new Date(end);start.setFullYear(start.getFullYear()-years);
     const inRange=actual.filter(p=>{const d=parseLocalDate(p.date);return d>=start&&d<=end;}).map(p=>({...p,synthetic:false}));
@@ -965,39 +978,100 @@
     if(points.length){const last=points.at(-1);if(parseLocalDate(last.date)<end)points.push({...last,date:toDateString(end),synthetic:true,opponent:null});}
     return {points,actualCount:matchCount(inRange),start,end,label:`過去${state.historyYears}年`};
   }
-  function regressionTooltip(p){
-    const timing=p.regressionTiming==='after_summer_final'?'夏の最終戦直後':'未反映分を次回出場前に適用';
-    return `${p.date} 平均回帰 ${Number(p.newTeamTransitions)||1}回（${timing}）：${formatRating(p.regressionFrom)} → ${formatRating(p.regressionTo)}`;
+  // ---------- グラフ共通：表示幅に合わせて描く・なぞると値を出す ----------
+  // 1目盛り＝1px で描くので、スマホでも文字が縮まない
+  function chartWidth(svg,fallback=720){const w=Math.floor(svg?.parentElement?.clientWidth||0);return w>=240?w:fallback;}
+  function setChartSize(svg,width,height){svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.__drawnWidth=width;}
+  function clearChart(svg){if(!svg)return;bindChartScrub(svg,null);svg.innerHTML='';}
+  function chartMessage(svg,text,height=120){
+    if(!svg)return;const width=chartWidth(svg);clearChart(svg);setChartSize(svg,width,height);
+    svg.innerHTML=`<text x="${width/2}" y="${height/2}" text-anchor="middle" class="chart-private">${escapeHtml(text)}</text>`;
+  }
+  // カーソルを合わせる・指で横になぞる・左右の矢印キーで、いちばん近い位置（xs の番号）の値を出す
+  function bindChartScrub(svg,opts){
+    svg.__hideTip?.();
+    if(!opts?.xs?.length){svg.onpointerdown=svg.onpointermove=svg.onpointerleave=svg.onkeydown=svg.onblur=null;svg.__hideTip=null;return;}
+    const {xs,show,hide}=opts;let index=-1;
+    const at=i=>{index=Math.max(0,Math.min(xs.length-1,i));show(index);};
+    const clear=()=>{if(index<0)return;index=-1;hide();};
+    const nearest=e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)*svg.viewBox.baseVal.width/Math.max(1,r.width);let best=0;for(let i=1;i<xs.length;i++)if(Math.abs(xs[i]-x)<Math.abs(xs[best]-x))best=i;return best;};
+    svg.onpointerdown=svg.onpointermove=e=>at(nearest(e));
+    svg.onpointerleave=e=>{if(e.pointerType==='mouse')clear();};
+    svg.onkeydown=e=>{
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();at(index<0?xs.length-1:index+(e.key==='ArrowRight'?1:-1));}
+      else if(e.key==='Escape')clear();
+    };
+    svg.onblur=clear;svg.__hideTip=clear;
+  }
+  // 指で出した説明は、グラフの外を触るか画面を動かしたら消す。画面の幅が変わったら描き直す
+  function bindChartPage(){
+    const charts=[els.historyChart,els.rankCompareChart].filter(Boolean);
+    document.addEventListener('pointerdown',e=>charts.forEach(svg=>{if(!svg.contains(e.target))svg.__hideTip?.();}));
+    window.addEventListener('scroll',()=>charts.forEach(svg=>svg.__hideTip?.()),{passive:true});
+    if(!('ResizeObserver' in window))return;
+    const redraw=new Map([[els.historyChart,()=>{if(state.historyChartArgs)renderHistoryChart(...state.historyChartArgs);}],[els.rankCompareChart,()=>renderRankCompareChart()]]);
+    let frame=0;
+    const ro=new ResizeObserver(()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>charts.forEach(svg=>{const w=Math.floor(svg.parentElement?.clientWidth||0);if(w>=240&&svg.__drawnWidth&&Math.abs(w-svg.__drawnWidth)>1)redraw.get(svg)();}));});
+    charts.forEach(svg=>svg.parentElement&&ro.observe(svg.parentElement));
+  }
+  // 説明の中身。学校名などは文字として入れる（HTML として解釈させない）
+  function tipLine(tag,text,className=''){const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
+  // グラフの点（viewBox の座標）の上に説明を置く。side を付けると、点の左右の空いている側に置く（学校が多いときに線を隠さない）
+  function placeChartTip(tip,svg,x,y,side=false){
+    tip.classList.remove('hidden');
+    const r=svg.getBoundingClientRect(),k=r.width/Math.max(1,svg.viewBox.baseVal.width),px=r.left+x*k,py=r.top+y*k,w=tip.offsetWidth,h=tip.offsetHeight,gap=14,maxLeft=window.innerWidth-w-8;
+    let left=px-w/2,top=py-h-gap;
+    if(side){
+      const room={right:px+gap<=maxLeft,left:px-w-gap>=8},toLeft=room.left&&(px>r.left+r.width/2||!room.right);
+      if(toLeft||room.right){left=toLeft?px-w-gap:px+gap;top=r.top+8;}else top=r.top-h-8;
+      if(top<8)top=Math.max(8,Math.min(r.top+8,window.innerHeight-h-8));
+    }else if(top<8)top=py+gap;
+    tip.style.left=`${Math.max(8,Math.min(left,maxLeft))}px`;tip.style.top=`${top}px`;
   }
   // きりのよい目盛りの幅（1・2・2.5・5 × 10のべき乗。build-static.mjs の niceStep と同じ）
   function niceStep(range,target=4){const raw=Math.max(range,1e-9)/target,mag=10**Math.floor(Math.log10(raw)),n=raw/mag;return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*mag;}
-  function renderHistoryChart(history,ratingVisible=true){
-    if(!ratingVisible){els.historyChart.innerHTML='<text x="360" y="110" text-anchor="middle" class="chart-private">レーティング1500未満のため推移は非公開です</text>';if(els.historyRangeStatus)els.historyRangeStatus.textContent='戦績は下で閲覧できます。';return;}
+  function renderHistoryChart(history,ratingVisible=true,games=[]){
+    const svg=els.historyChart;state.historyChartArgs=[history,ratingVisible,games];
+    const setStatus=text=>{if(els.historyRangeStatus)els.historyRangeStatus.textContent=text;};
+    // 1500未満の学校では、推移のかたまりごと隠している（.is-record-only）
+    if(!ratingVisible){clearChart(svg);setStatus('');return;}
     const windowData=historyWindow(history),h=windowData.points;
-    if(els.historyRangeStatus){
-      if(windowData.missingNewTeam)els.historyRangeStatus.textContent='新体制以降：この学校の秋季大会初戦の履歴がありません。';
-      else els.historyRangeStatus.textContent=windowData.start&&windowData.end?`${windowData.label}：${toDateString(windowData.start)} ～ ${toDateString(windowData.end)}（期間内 ${windowData.actualCount}試合） · 横軸は試合間隔を均等化`:windowData.label;
-    }
-    if(!h.length){els.historyChart.innerHTML='<text x="360" y="110" text-anchor="middle" class="chart-private">この期間のレーティング履歴はありません</text>';return;}
-    // 縦軸の目盛りは 10・20・25・50・100 などのきりのよい値にする
-    const width=720,height=240,padL=48,padR=18,padT=20,padB=42,vals=h.map(x=>x.rating),minV=Math.min(...vals),maxV=Math.max(...vals),spread=Math.max(20,maxV-minV),step=niceStep(spread*1.36,4),yMin=Math.floor((minV-spread*.18)/step)*step,yMax=Math.ceil((maxV+spread*.18)/step)*step;
+    if(windowData.missingNewTeam){setStatus('');chartMessage(svg,'この秋の公式戦の記録がありません');return;}
+    if(!h.length){setStatus(windowData.label);chartMessage(svg,'この期間の公式戦はありません');return;}
+    const best=h.reduce((a,p)=>p.rating>a.rating?p:a,h[0]);
+    setStatus(`${windowData.label}（${formatDate(toDateString(windowData.start))}〜${formatDate(toDateString(windowData.end))}）：${windowData.actualCount}試合・最高 ${formatRating(best.rating)}（${formatDate(best.date)}）`);
+    // 縦軸の目盛りは 10・20・25・50・100 などのきりのよい値にする。横軸は1試合ごとに等間隔
+    const width=chartWidth(svg),height=width<480?220:250,padL=42,padR=14,padT=26,padB=30,vals=h.map(p=>p.rating),minV=Math.min(...vals),maxV=Math.max(...vals),spread=Math.max(20,maxV-minV),step=niceStep(spread*1.3,4),yMin=Math.floor((minV-spread*.12)/step)*step,yMax=Math.ceil((maxV+spread*.12)/step)*step;
     const x=i=>h.length===1?(padL+width-padR)/2:padL+i/(h.length-1)*(width-padL-padR),y=v=>height-padB-(v-yMin)/(yMax-yMin)*(height-padT-padB);
     const ticks=[];for(let v=yMin;v<=yMax+1e-9;v+=step)ticks.push(v);
-    const grid=ticks.map(v=>{const yy=y(v);return `<line class="chart-axis" x1="${padL}" y1="${yy}" x2="${width-padR}" y2="${yy}"/><text class="chart-label" x="2" y="${yy+4}">${Math.round(v)}</text>`}).join('');
-    const coords=h.map((p,i)=>[x(i),y(p.rating)]),pts=coords.map(c=>c.join(',')).join(' ');
-    const baseline=height-padB,area=`${coords[0][0]},${baseline} ${pts} ${coords.at(-1)[0]},${baseline}`;
+    const grid=ticks.map(v=>`<line class="chart-axis" x1="${padL}" y1="${y(v)}" x2="${width-padR}" y2="${y(v)}"/><text class="chart-label" x="${padL-8}" y="${y(v)+4}" text-anchor="end">${Math.round(v)}</text>`).join('');
+    const pts=h.map((p,i)=>`${x(i)},${y(p.rating)}`).join(' '),baseline=height-padB;
+    const area=`${x(0)},${baseline} ${pts} ${x(h.length-1)},${baseline}`;
+    // 点が混み合う期間（スマホの5年など）では、丸印を小さくするか省いて線だけにする
+    const gap=(width-padL-padR)/Math.max(1,h.length-1),r=gap>=8?2.8:gap>=4.5?2:0;
     const dots=h.map((p,i)=>{
-      if(p.synthetic)return '';
-      const cx=coords[i][0],cy=coords[i][1],opponent=p.opponent?` vs ${escapeHtml(p.opponent)}`:'';
-      if(p.eventType==='regression'){
-        const r=5.2,title=escapeHtml(regressionTooltip(p));
-        return `<polygon class="chart-regression-dot" points="${cx},${cy-r} ${cx+r},${cy} ${cx},${cy+r} ${cx-r},${cy}"><title>${title}</title></polygon>`;
-      }
-      return `<circle class="chart-dot" cx="${cx}" cy="${cy}" r="2.8"><title>${p.date} 試合終了時 レーティング ${formatRating(p.rating)}${opponent}</title></circle>`;
+      if(p.synthetic)return '';const cx=x(i),cy=y(p.rating);
+      if(p.eventType==='regression'){const d=gap>=4.5?5.2:4;return `<polygon class="chart-regression-dot" points="${cx},${cy-d} ${cx+d},${cy} ${cx},${cy+d} ${cx-d},${cy}"/>`;}
+      return r?`<circle class="chart-dot" cx="${cx}" cy="${cy}" r="${r}"/>`:'';
     }).join('');
+    const bi=h.indexOf(best),bx=x(bi),peakAnchor=bx>width*.8?'end':bx<width*.25?'start':'middle';
+    const peak=`<circle class="chart-peak-dot" cx="${bx}" cy="${y(best.rating)}" r="4"/><text class="chart-peak-label" x="${bx}" y="${y(best.rating)-10}" text-anchor="${peakAnchor}">最高 ${formatRating(best.rating)}</text>`;
     const labelIndexes=[0,Math.floor((h.length-1)/2),h.length-1].filter((v,i,a)=>a.indexOf(v)===i);
-    const labels=labelIndexes.map((idx,i)=>`<text class="chart-date-label" x="${x(idx)}" y="${height-10}" text-anchor="${i===0?'start':i===labelIndexes.length-1?'end':'middle'}">${escapeHtml(h[idx].date)}</text>`).join('');
-    els.historyChart.innerHTML=`${grid}<polygon class="chart-area" points="${area}" fill="var(--accent)"/><polyline class="chart-line" points="${pts}"/>${dots}${labels}`;
+    const labels=labelIndexes.map((idx,i)=>`<text class="chart-date-label" x="${x(idx)}" y="${height-9}" text-anchor="${i===0?'start':i===labelIndexes.length-1?'end':'middle'}">${escapeHtml(formatDate(h[idx].date))}</text>`).join('');
+    bindChartScrub(svg,null);setChartSize(svg,width,height);
+    svg.innerHTML=`${grid}<polygon class="chart-area" points="${area}" fill="var(--accent)"/><polyline class="chart-line" points="${pts}"/>${dots}${peak}${labels}<g class="chart-cursor" visibility="hidden"><line y1="${padT-8}" y2="${baseline}"/><circle r="5"/></g>`;
+    const cursor=svg.querySelector('.chart-cursor'),tip=els.historyTooltip,at=h.map((p,i)=>p.synthetic?-1:i).filter(i=>i>=0);
+    if(!tip||!at.length)return;
+    bindChartScrub(svg,{xs:at.map(x),hide:()=>{tip.classList.add('hidden');cursor.setAttribute('visibility','hidden');},show:n=>{
+      const p=h[at[n]],cx=x(at[n]),cy=y(p.rating),line=cursor.querySelector('line'),dot=cursor.querySelector('circle');
+      line.setAttribute('x1',cx);line.setAttribute('x2',cx);dot.setAttribute('cx',cx);dot.setAttribute('cy',cy);cursor.setAttribute('visibility','visible');
+      if(p.eventType==='regression')tip.replaceChildren(tipLine('strong',`${formatRating(p.regressionFrom)} → ${formatRating(p.regressionTo)}`),tipLine('span','新チームへの移行（1500に近づける調整）'),tipLine('span',p.regressionTiming==='after_summer_final'?`${formatDate(p.date)} 夏の最後の試合の後`:`${formatDate(p.date)} の試合の前`));
+      else{
+        const g=games[Number(p.gameNumber)-1],title=tipLine('strong',formatRating(p.rating));title.append(' ',tipLine('b',formatDelta(p.delta),deltaClass(p.delta)));
+        tip.replaceChildren(title,tipLine('span',`${formatDate(p.date)}${g?` ${RESULT_MARKS[g.result]||''} ${g.opponent} ${g.scored} - ${g.allowed}`:p.opponent?` ${p.opponent}戦`:''}`),...(g?[tipLine('span',`${g.match.tournament||''} ${stageLabel(g.match.stage)}`.trim(),'chart-tip-sub')]:[]));
+      }
+      placeChartTip(tip,svg,cx,cy);
+    }});
   }
 
   function ratingAtDate(school,dateString){
@@ -1011,16 +1085,22 @@
     if(!dates.length)return {first:null,last:null};
     return {first:dates[0],last:dates.at(-1)};
   }
-  function syncRankCompareDateInputs(forceFull=false){
-    if(!els.rankCompareStartDate||!els.rankCompareEndDate)return;
-    const {first,last}=compareDatasetBounds();
-    if(!first||!last)return;
-    els.rankCompareStartDate.min=first;els.rankCompareStartDate.max=last;
-    els.rankCompareEndDate.min=first;els.rankCompareEndDate.max=last;
-    if(forceFull||!state.compareStartDate)state.compareStartDate=first;
-    if(forceFull||!state.compareEndDate)state.compareEndDate=last;
-    els.rankCompareStartDate.value=state.compareStartDate;
-    els.rankCompareEndDate.value=state.compareEndDate;
+  // 表示期間は「3年」などのボタンか、開始日・終了日の入力（compareRange が 'custom'）で決まる
+  function syncRankCompareRange(){
+    const {first,last}=compareDatasetBounds();if(!els.rankCompareStartDate||!els.rankCompareEndDate||!first||!last)return;
+    if(state.compareRange!=='custom'){
+      const start=parseLocalDate(last);if(state.compareRange!=='all')start.setFullYear(start.getFullYear()-Number(state.compareRange));
+      const from=toDateString(start);state.compareStartDate=state.compareRange==='all'||from<first?first:from;state.compareEndDate=last;
+    }
+    // 入力中の欄は書き換えない（日付をキーボードで打っている途中の値を消さない）
+    for(const [input,value] of [[els.rankCompareStartDate,state.compareStartDate],[els.rankCompareEndDate,state.compareEndDate]]){input.min=first;input.max=last;if(document.activeElement!==input)input.value=value;}
+    els.rankCompareRange?.querySelectorAll('[data-range]').forEach(b=>{const on=b.dataset.range===state.compareRange;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});
+  }
+  function setRankCompareDates(){
+    const {first,last}=compareDatasetBounds();if(!first||!last)return;
+    const clamp=(v,fallback)=>!v?fallback:v<first?first:v>last?last:v;
+    state.compareRange='custom';state.compareStartDate=clamp(els.rankCompareStartDate.value,first);state.compareEndDate=clamp(els.rankCompareEndDate.value,last);
+    renderRankCompareChart();
   }
   function monthSnapshots(){
     const {first,last}=compareDatasetBounds();if(!first||!last)return[];
@@ -1043,23 +1123,29 @@
     return ranks;
   }
   function historicalRank(school,dateString){return rankSnapshot(dateString).get(school?.key)??null;}
+  const COMPARE_MAX=10;
+  // 学校ごとの線の色（0〜9番）。選んでいる間は変えない（ほかの学校を外しても、残った学校の色は同じ）
+  function compareSlot(key){
+    if(!state.compareColors.has(key)){const used=new Set(state.compareColors.values());let slot=0;while(used.has(slot))slot++;state.compareColors.set(key,slot);}
+    return state.compareColors.get(key);
+  }
   function renderRankCompareSearch(){
     if(!els.rankCompareSearch||!els.rankCompareSearchResults)return;const q=normalizeSearchText(els.rankCompareSearch.value);
     if(!q){state.rankCompareSearchHits=[];els.rankCompareSearchResults.innerHTML='';els.rankCompareSearchResults.classList.add('hidden');return;}
     const selected=new Set(state.compareSchoolKeys),source=ratingVisibleSchools();
-    const hits=sortSearchHits(source.filter(s=>!selected.has(s.key)&&(schoolMatchesSearch(s,q))),q).slice(0,20);
+    const hits=RC.searchSchools(source.filter(s=>!selected.has(s.key)),q).slice(0,20);
     state.rankCompareSearchHits=hits;els.rankCompareSearchResults.innerHTML=hits.length?hits.map(s=>`<button class="school-search-item" type="button"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · ${isAdmin()&&s.rating<PUBLIC_RATING_MIN?`レーティング ${formatRating(s.rating)} · 管理者表示`:`レーティング ${formatRating(s.rating)}`}</span></button>`).join(''):'<div class="school-search-empty">該当する学校がありません。</div>';
     els.rankCompareSearchResults.classList.remove('hidden');els.rankCompareSearchResults.querySelectorAll('.school-search-item').forEach((b,i)=>b.onclick=()=>addRankCompareSchool(i));
   }
   function addRankCompareSchool(index){
-    const s=state.rankCompareSearchHits[index];if(!s||state.compareSchoolKeys.includes(s.key))return;if(state.compareSchoolKeys.length>=10){if(els.rankCompareStatus)els.rankCompareStatus.textContent='比較できるのは最大10校です。';return;}
-    state.compareSchoolKeys.push(s.key);els.rankCompareSearch.value='';state.rankCompareSearchHits=[];els.rankCompareSearchResults.innerHTML='';els.rankCompareSearchResults.classList.add('hidden');renderRankCompareSelected();renderRankCompareChart();loadRankCompareHistory();
+    const s=state.rankCompareSearchHits[index];if(!s||state.compareSchoolKeys.includes(s.key))return;if(state.compareSchoolKeys.length>=COMPARE_MAX){if(els.rankCompareStatus)els.rankCompareStatus.textContent=`比べられるのは${COMPARE_MAX}校までです。ほかの学校を外してから追加してください。`;return;}
+    state.compareSchoolKeys.push(s.key);els.rankCompareSearch.value='';state.rankCompareSearchHits=[];els.rankCompareSearchResults.innerHTML='';els.rankCompareSearchResults.classList.add('hidden');renderRankCompareSelected();renderRankCompareChart();loadRankCompareHistory();refocusSearch(els.rankCompareSearch);
   }
   // 「全国上位5校を追加」：現在の全国ランキング上位の学校をまとめて比較に加える（選んでいない学校だけ、最大10校まで）
   function addTopRankCompareSchools(n=5){
     const top=state.ranking.filter(s=>!s.isJoint).slice(0,n).filter(s=>!state.compareSchoolKeys.includes(s.key));
-    const room=Math.max(0,10-state.compareSchoolKeys.length),add=top.slice(0,room);
-    if(!add.length){if(els.rankCompareStatus)els.rankCompareStatus.textContent=room?'全国上位5校はすでに追加しています。':'比較できるのは最大10校です。';return;}
+    const room=Math.max(0,COMPARE_MAX-state.compareSchoolKeys.length),add=top.slice(0,room);
+    if(!add.length){if(els.rankCompareStatus)els.rankCompareStatus.textContent=room?'全国上位5校はすでに追加しています。':`比べられるのは${COMPARE_MAX}校までです。ほかの学校を外してから追加してください。`;return;}
     state.compareSchoolKeys.push(...add.map(s=>s.key));renderRankCompareSelected();renderRankCompareChart();loadRankCompareHistory();
   }
   // 学校を追加したら、順位推移に必要な全試合データをそのまま読み込む（読み込みボタンを押す手間をなくす）
@@ -1069,60 +1155,86 @@
     pending.then(ok=>{if(ok){renderRankCompareSelected();renderRankCompareChart();}else renderRankCompareChart();});
   }
   function removeRankCompareSchool(key){state.compareSchoolKeys=state.compareSchoolKeys.filter(k=>k!==key);renderRankCompareSelected();renderRankCompareChart();}
+  // 選んだ学校の一覧（グラフの凡例を兼ねる）
   function renderRankCompareSelected(){
-    if(!els.rankCompareSelected)return;const allowed=new Set(ratingVisibleSchools().map(s=>s.key));state.compareSchoolKeys=state.compareSchoolKeys.filter(k=>allowed.has(k)).slice(0,10);
+    if(!els.rankCompareSelected)return;const allowed=new Set(ratingVisibleSchools().map(s=>s.key));state.compareSchoolKeys=state.compareSchoolKeys.filter(k=>allowed.has(k)).slice(0,COMPARE_MAX);
+    for(const key of [...state.compareColors.keys()])if(!state.compareSchoolKeys.includes(key))state.compareColors.delete(key);
     const chosen=state.compareSchoolKeys.map(resolveSchool).filter(Boolean);
-    els.rankCompareSelected.innerHTML=chosen.length?chosen.map((s,i)=>`<span class="rank-school-chip rank-chip-${i+1}"><span class="rank-chip-swatch rank-legend-${i+1}"></span><span>${escapeHtml(s.name)}（${escapeHtml(s.pref)}）</span><button type="button" class="js-remove-rank-school" data-key="${escapeHtml(s.key)}" aria-label="${escapeHtml(s.name)}を比較から外す">×</button></span>`).join(''):'<span class="muted">学校名で検索して追加するか、「全国上位5校を追加」を押してください。</span>';
+    els.rankCompareSelected.innerHTML=chosen.length?chosen.map(s=>{const rank=isAdmin()?s.allRank:s.publicRank;return `<span class="rank-school-chip cmp-${compareSlot(s.key)}"><i class="cmp-key" aria-hidden="true"></i><span>${escapeHtml(s.name)}<small>（${escapeHtml(s.pref)}）</small></span>${rank?`<b>${rank}位</b>`:''}<button type="button" class="js-remove-rank-school" data-key="${escapeHtml(s.key)}" aria-label="${escapeHtml(s.name)}を比較から外す">×</button></span>`;}).join(''):'<span class="muted">学校名で検索して追加するか、「全国上位5校を追加」を押してください。</span>';
     els.rankCompareSelected.querySelectorAll('.js-remove-rank-school').forEach(b=>b.onclick=()=>removeRankCompareSchool(b.dataset.key));
   }
-  function hideRankCompareTooltip(){if(els.rankCompareTooltip)els.rankCompareTooltip.classList.add('hidden');}
-  function showRankCompareTooltip(event,point){
-    if(!els.rankCompareTooltip)return;
-    els.rankCompareTooltip.innerHTML=`<strong>${escapeHtml(point.school)}</strong><span>${escapeHtml(point.date)}</span><span>全国順位 <b>${point.rank}位</b></span><span>レーティング <b>${formatRating(point.rating)}</b></span>`;
-    els.rankCompareTooltip.classList.remove('hidden');
-    const gap=14,boxW=190,boxH=110;
-    let left=event.clientX+gap,top=event.clientY+gap;
-    if(left+boxW>window.innerWidth-8)left=event.clientX-boxW-gap;
-    if(top+boxH>window.innerHeight-8)top=event.clientY-boxH-gap;
-    els.rankCompareTooltip.style.left=`${Math.max(8,left)}px`;els.rankCompareTooltip.style.top=`${Math.max(8,top)}px`;
-  }
-  function bindRankCompareTooltips(){
-    if(!els.rankCompareChart)return;
-    els.rankCompareChart.querySelectorAll('.js-rank-point').forEach(point=>{
-      const data={school:point.dataset.school,date:point.dataset.date,rank:Number(point.dataset.rank),rating:Number(point.dataset.rating)};
-      point.addEventListener('mouseenter',e=>showRankCompareTooltip(e,data));
-      point.addEventListener('mousemove',e=>showRankCompareTooltip(e,data));
-      point.addEventListener('mouseleave',hideRankCompareTooltip);
-      point.addEventListener('focus',e=>showRankCompareTooltip(e,data));
-      point.addEventListener('blur',hideRankCompareTooltip);
-    });
+  const NICE_RANKS=[1,2,3,5,10,20,30,50,100,200,300,500,1000,2000,3000,5000,10000];
+  // 横軸の目盛り：表示する幅に合わせて、1・2・3・6か月または1・2年ごとの月初めに付ける
+  function monthTicks(startMs,endMs,plotWidth){
+    const months=Math.max(1,(endMs-startMs)/2629800000),step=[1,2,3,6,12,24].find(m=>plotWidth/(months/m)>=62)||24,out=[],from=new Date(startMs);
+    for(let d=new Date(from.getFullYear(),from.getMonth()+1,1);+d<=endMs;d=new Date(d.getFullYear(),d.getMonth()+1,1)){
+      if(step>=12?d.getMonth()===0&&d.getFullYear()%(step/12)===0:d.getMonth()%step===0)out.push({ms:+d,label:step>=12?`${d.getFullYear()}年`:`${d.getFullYear()}/${d.getMonth()+1}`});
+    }
+    return out;
   }
   function renderRankCompareChart(){
-    if(!els.rankCompareChart)return;syncRankCompareDateInputs(false);hideRankCompareTooltip();
-    const chosen=state.compareSchoolKeys.map(resolveSchool).filter(Boolean).filter((s,i,a)=>a.findIndex(x=>x.key===s.key)===i).slice(0,10);
+    const svg=els.rankCompareChart;if(!svg)return;syncRankCompareRange();
+    const chosen=state.compareSchoolKeys.map(resolveSchool).filter(Boolean).slice(0,COMPARE_MAX);
+    const setStatus=text=>{if(els.rankCompareStatus)els.rankCompareStatus.textContent=text;};
+    const finish=table=>{state.compareTable=table;renderRankCompareTable();};
     // 学校を選ぶまでは、期間の入力とグラフの枠を隠す（空の大きな枠を出さない）
-    els.rankCompareChart.closest('.rank-compare-card')?.classList.toggle('is-empty',!chosen.length);
-    if(!chosen.length){els.rankCompareChart.innerHTML='<text x="450" y="170" text-anchor="middle" class="chart-private">学校を追加すると、月ごとの全国順位の推移を表示します</text>';els.rankCompareLegend.innerHTML='';if(els.rankCompareStatus)els.rankCompareStatus.textContent='';return;}
+    svg.closest('.rank-compare-card')?.classList.toggle('is-empty',!chosen.length);
+    if(!chosen.length){clearChart(svg);setStatus('');finish(null);return;}
     if(!state.fullMatchesLoaded){
       // 読み込み中（学校を追加したときに自動で始まる）は待つよう案内し、まだ始まっていなければ読み込みボタンを出す
-      const loading=Boolean(state.fullMatchesPromise);
-      els.rankCompareChart.innerHTML=`<text x="450" y="170" text-anchor="middle" class="chart-private">${loading?'全試合データを読み込んでいます…':'順位推移は必要なときだけ全試合を読み込みます'}</text>`;els.rankCompareLegend.innerHTML='';
-      if(els.rankCompareStatus){if(loading)els.rankCompareStatus.textContent='順位推移を計算するため、全試合データを読み込んでいます（数秒かかります）。';else{els.rankCompareStatus.innerHTML='順位推移は全試合データを読み込むと表示されます（数秒かかります）。 <button id="rankCompareLoadHistory" class="btn secondary small" type="button">順位推移を読み込む</button>';els.rankCompareStatus.querySelector('#rankCompareLoadHistory')?.addEventListener('click',e=>{e.currentTarget.disabled=true;loadRankCompareHistory();});}}
+      const loading=Boolean(state.fullMatchesPromise);finish(null);
+      chartMessage(svg,loading?'全試合データを読み込んでいます…':'全試合データを読み込むと表示します',220);
+      if(loading)setStatus('数秒かかります。');
+      else if(els.rankCompareStatus){els.rankCompareStatus.innerHTML='順位推移は、全試合データを読み込むと表示されます（数秒かかります）。 <button id="rankCompareLoadHistory" class="btn secondary small" type="button">順位推移を読み込む</button>';els.rankCompareStatus.querySelector('#rankCompareLoadHistory')?.addEventListener('click',e=>{e.currentTarget.disabled=true;loadRankCompareHistory();});}
       return;
     }
-    if(state.compareStartDate&&state.compareEndDate&&state.compareStartDate>state.compareEndDate){els.rankCompareChart.innerHTML='<text x="450" y="170" text-anchor="middle" class="chart-private">開始日は終了日以前にしてください</text>';els.rankCompareLegend.innerHTML='';if(els.rankCompareStatus)els.rankCompareStatus.textContent='期間指定を確認してください。';return;}
-    const dates=monthSnapshots();if(!dates.length)return;
-    const series=chosen.map(s=>({school:s,values:dates.map(d=>({date:d,rank:historicalRank(s,d),rating:ratingAtDate(s,d)}))}));
-    const ranks=series.flatMap(x=>x.values.map(v=>v.rank).filter(Number.isFinite));if(!ranks.length){els.rankCompareChart.innerHTML='<text x="450" y="170" text-anchor="middle" class="chart-private">この期間の公開順位データがありません</text>';els.rankCompareLegend.innerHTML='';return;}
-    const width=900,height=360,padL=58,padR=24,padT=24,padB=48,maxRank=Math.max(5,Math.ceil(Math.max(...ranks)/5)*5),x=i=>dates.length===1?(padL+width-padR)/2:padL+i/(dates.length-1)*(width-padL-padR),y=r=>padT+(r-1)/(Math.max(1,maxRank-1))*(height-padT-padB);
-    const yTicks=[1,Math.max(2,Math.round(maxRank*.25)),Math.max(3,Math.round(maxRank*.5)),Math.max(4,Math.round(maxRank*.75)),maxRank].filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>a-b);
+    const dates=monthSnapshots();
+    if(!dates.length){chartMessage(svg,'開始日は終了日より前にしてください',220);setStatus('期間の指定を確かめてください。');finish(null);return;}
+    const series=chosen.map(s=>({school:s,slot:compareSlot(s.key),values:dates.map(d=>({rank:historicalRank(s,d),rating:ratingAtDate(s,d)}))}));
+    const ranks=series.flatMap(x=>x.values.map(v=>v.rank).filter(Number.isFinite));
+    if(!ranks.length){chartMessage(svg,'この期間の公開順位データがありません',220);setStatus('');finish(null);return;}
+    // 縦軸は順位の対数に近い目盛り（1位と10位の差も、100位と1000位の差も読めるように、上位ほど間隔を広くする）
+    const width=chartWidth(svg,900),height=width<480?300:360,wide=width>=640,padL=46,padR=wide?142:14,padT=16,padB=30,bottom=height-padB,plotW=width-padL-padR;
+    const low=NICE_RANKS.filter(v=>v<=Math.min(...ranks)).at(-1),high=NICE_RANKS.find(v=>v>low&&v>=Math.max(...ranks))||Math.max(...ranks);
+    const scale=r=>Math.log(r+3),y=r=>padT+(scale(r)-scale(low))/(scale(high)-scale(low))*(bottom-padT);
+    const times=dates.map(d=>parseLocalDate(d).getTime()),span=times.at(-1)-times[0],xAt=ms=>span?padL+(ms-times[0])/span*plotW:padL+plotW/2,xs=times.map(xAt);
+    const yTicks=[];for(const r of NICE_RANKS){if(r<low||r>high)continue;if(r===high){while(yTicks.length>1&&y(high)-y(yTicks.at(-1))<20)yTicks.pop();yTicks.push(r);}else if(!yTicks.length||y(r)-y(yTicks.at(-1))>=20)yTicks.push(r);}
     const grid=yTicks.map(r=>`<line class="rank-chart-grid" x1="${padL}" y1="${y(r)}" x2="${width-padR}" y2="${y(r)}"/><text class="rank-chart-label" x="${padL-8}" y="${y(r)+4}" text-anchor="end">${r}位</text>`).join('');
-    const tickIdx=[0,Math.floor((dates.length-1)/4),Math.floor((dates.length-1)/2),Math.floor((dates.length-1)*3/4),dates.length-1].filter((v,i,a)=>a.indexOf(v)===i),xLabels=tickIdx.map(i=>`<text class="rank-chart-label" x="${x(i)}" y="${height-14}" text-anchor="middle">${dates[i].slice(0,7)}</text>`).join('');
-    const lines=series.map((ser,si)=>{let chunks=[],cur=[];ser.values.forEach((v,i)=>{if(Number.isFinite(v.rank)&&Number.isFinite(v.rating))cur.push([x(i),y(v.rank),v]);else if(cur.length){chunks.push(cur);cur=[];}});if(cur.length)chunks.push(cur);return chunks.map(chunk=>{const pts=chunk.map(c=>`${c[0]},${c[1]}`).join(' '),dots=chunk.map(c=>`<g><circle class="rank-dot-${si+1}" cx="${c[0]}" cy="${c[1]}" r="2.8"/><circle class="rank-point-hit js-rank-point" cx="${c[0]}" cy="${c[1]}" r="10" tabindex="0" data-school="${escapeHtml(ser.school.name)}" data-date="${escapeHtml(c[2].date)}" data-rank="${c[2].rank}" data-rating="${c[2].rating}"><title>${escapeHtml(ser.school.name)} ${c[2].date} ${c[2].rank}位 / レーティング ${formatRating(c[2].rating)}</title></circle></g>`).join('');return `<polyline class="rank-line rank-line-${si+1}" points="${pts}"/>${dots}`;}).join('');}).join('');
-    els.rankCompareChart.innerHTML=`${grid}${lines}${xLabels}<text class="rank-chart-label" x="14" y="18">上位</text>`;
-    bindRankCompareTooltips();
-    els.rankCompareLegend.innerHTML=series.map((ser,i)=>`<span class="rank-legend-item"><span class="rank-legend-swatch rank-legend-${i+1}"></span>${escapeHtml(ser.school.name)}（${escapeHtml(ser.school.pref)}）</span>`).join('');
-    if(els.rankCompareStatus){els.rankCompareStatus.textContent=`${state.compareStartDate} ～ ${state.compareEndDate} · 月末時点の順位${isAdmin()?'（管理者：全校対象）':'（レーティング 1500以上を対象）'} · 点にカーソルを合わせると順位とレーティングを表示`;}
+    let xTicks=monthTicks(times[0],times.at(-1),plotW);if(xTicks.length<2)xTicks=[...new Set([times[0],times.at(-1)])].map(ms=>({ms,label:formatDate(toDateString(new Date(ms)))}));
+    const xLabels=xTicks.map(t=>{const px=xAt(t.ms),anchor=px<padL+18?'start':px>width-18?'end':'middle';return `<line class="rank-chart-grid" x1="${px}" y1="${bottom}" x2="${px}" y2="${bottom+5}"/><text class="rank-chart-label" x="${px}" y="${height-8}" text-anchor="${anchor}">${t.label}</text>`;}).join('');
+    // 1500未満だった時期は順位がないので、線を切る
+    const lines=series.map(ser=>{
+      const chunks=[];let cur=[];ser.values.forEach((v,i)=>{if(Number.isFinite(v.rank))cur.push([xs[i],y(v.rank)]);else if(cur.length){chunks.push(cur);cur=[];}});if(cur.length)chunks.push(cur);
+      const last=ser.values.at(-1).rank;
+      return `<g class="cmp-${ser.slot}">${chunks.map(c=>c.length>1?`<polyline class="cmp-line" points="${c.map(q=>q.join(',')).join(' ')}"/>`:`<circle class="cmp-dot" cx="${c[0][0]}" cy="${c[0][1]}" r="3"/>`).join('')}${Number.isFinite(last)?`<circle class="cmp-dot" cx="${xs.at(-1)}" cy="${y(last)}" r="4"/>`:''}</g>`;
+    }).join('');
+    // 広い画面では、線の右端に学校名を付ける。近い線どうしは縦にずらし、細い線でつなぐ
+    const ends=wide?series.map(ser=>({ser,rank:ser.values.at(-1).rank})).filter(e=>Number.isFinite(e.rank)).sort((a,b)=>a.rank-b.rank):[],lineH=17;
+    ends.forEach((e,i)=>{e.y=y(e.rank);e.ly=i?Math.max(e.y,ends[i-1].ly+lineH):e.y;});
+    for(let i=ends.length-1,limit=bottom;i>=0;i--){ends[i].ly=Math.min(ends[i].ly,limit);limit=ends[i].ly-lineH;}
+    const names=ends.map(e=>{const px=xs.at(-1),n=e.ser.school.name;return `<g class="cmp-${e.ser.slot}"><path class="cmp-leader" d="M${px+6},${e.y} L${px+16},${e.ly}"/><text class="cmp-name" x="${px+20}" y="${e.ly+4}">${e.rank}位 ${escapeHtml(n.length>8?`${n.slice(0,7)}…`:n)}</text></g>`;}).join('');
+    clearChart(svg);setChartSize(svg,width,height);
+    svg.innerHTML=`${grid}${xLabels}${lines}${names}<g class="chart-cursor" visibility="hidden"><line y1="${padT-6}" y2="${bottom}"/>${series.map(ser=>`<circle class="cmp-dot cmp-${ser.slot}" r="5"/>`).join('')}</g>`;
+    setStatus(`${formatDate(dates[0])}〜${formatDate(dates.at(-1))}の各月末の全国順位${isAdmin()?'（管理者：全校対象）':`（レーティング${PUBLIC_RATING_MIN}以上の学校の中での順位）`}。グラフをなぞると、その時点の順位が出ます。`);
+    finish({dates,series});
+    const cursor=svg.querySelector('.chart-cursor'),line=cursor.querySelector('line'),dots=[...cursor.querySelectorAll('circle')],tip=els.rankCompareTooltip;if(!tip)return;
+    bindChartScrub(svg,{xs,hide:()=>{tip.classList.add('hidden');cursor.setAttribute('visibility','hidden');},show:i=>{
+      line.setAttribute('x1',xs[i]);line.setAttribute('x2',xs[i]);cursor.setAttribute('visibility','visible');
+      series.forEach((ser,k)=>{const r=ser.values[i].rank,on=Number.isFinite(r);dots[k].setAttribute('visibility',on?'inherit':'hidden');if(on){dots[k].setAttribute('cx',xs[i]);dots[k].setAttribute('cy',y(r));}});
+      const rows=[...series].sort((a,b)=>(a.values[i].rank??Infinity)-(b.values[i].rank??Infinity)).map(ser=>{
+        const v=ser.values[i],row=tipLine('span','',`chart-tip-row cmp-${ser.slot}`);
+        row.append(tipLine('i','','cmp-key'),tipLine('b',compareRankText(v)),tipLine('span',ser.school.name),tipLine('span',Number.isFinite(v.rank)?formatRating(v.rating):'','chart-tip-sub'));return row;
+      });
+      tip.replaceChildren(tipLine('span',formatDate(dates[i]),'chart-tip-date'),...rows);
+      placeChartTip(tip,svg,xs[i],padT,true);
+    }});
+  }
+  function compareRankText(v){return Number.isFinite(v.rank)?`${v.rank}位`:Number.isFinite(v.rating)?`${PUBLIC_RATING_MIN}未満`:'記録なし';}
+  // グラフと同じ内容の表（新しい順）。開いたときだけ作る
+  function renderRankCompareTable(){
+    const box=els.rankCompareTableDetails,table=els.rankCompareTable,data=state.compareTable;if(!box||!table)return;
+    box.classList.toggle('hidden',!data);
+    table.innerHTML=data&&box.open?`<thead><tr><th scope="col">時点</th>${data.series.map(x=>`<th scope="col">${escapeHtml(x.school.name)}</th>`).join('')}</tr></thead><tbody>${data.dates.map((d,i)=>`<tr><th scope="row">${formatDate(d)}</th>${data.series.map(x=>`<td>${compareRankText(x.values[i])}</td>`).join('')}</tr>`).reverse().join('')}</tbody>`:'';
   }
 
   function proposalSchoolLabel(school){return school?`${school.name}（${school.pref}）`:'';}
@@ -1166,7 +1278,7 @@
   function renderMergeProposalSearch(side){
     const refs=proposalSideEls(side),q=normalizeSearchText(refs.input?.value||'');if(!refs.results)return;
     if(!q){state[refs.hitsKey]=[];refs.results.innerHTML='';refs.results.classList.add('hidden');return;}
-    const other=resolveSchool(side==='A'?state.mergeProposalBKey:state.mergeProposalAKey);const hits=sortSearchHits(state.schools.filter(s=>schoolMatchesSearch(s,q)&&(!other||s.pref===other.pref)&&(!other||s.key!==other.key)),q).slice(0,30);state[refs.hitsKey]=hits;
+    const other=resolveSchool(side==='A'?state.mergeProposalBKey:state.mergeProposalAKey);const hits=RC.searchSchools(state.schools.filter(s=>!other||(s.pref===other.pref&&s.key!==other.key)),q).slice(0,30);state[refs.hitsKey]=hits;
     refs.results.innerHTML=hits.length?hits.map((s,i)=>`<button class="school-search-item js-merge-proposal-school" type="button" data-index="${i}"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · ${(s.games?.length||(Number(s.wins||0)+Number(s.losses||0)+Number(s.draws||0)))}試合</span></button>`).join(''):'<div class="school-search-empty">該当する学校がありません。</div>';
     refs.results.classList.remove('hidden');refs.results.querySelectorAll('.js-merge-proposal-school').forEach(b=>b.onclick=()=>selectMergeProposalSchool(side,Number(b.dataset.index)));
   }
@@ -1233,7 +1345,32 @@
   }
   async function updateProposalStatus(id,status,kind='match'){const table=kind==='school_merge'?'school_merge_proposals':kind==='match_result'?'match_result_proposals':'correction_proposals';const {error}=await state.client.from(table).update({status}).eq('id',id);if(error)return alert(error.message);await loadProposals();}
 
-  function renderSimulator(){renderSimHeadToHead();const a=Number(els.ratingA.value),b=Number(els.ratingB.value),pk=parseOptionalK(els.kValue.value),k=pk.value;if(![a,b].every(Number.isFinite)||k===null){els.simResult.innerHTML='';return;}const e=expectation(a,b),w=k*(1-e),d=k*(.5-e),l=k*(0-e),nameA=escapeHtml(simSchoolName('A')||'A校');els.simResult.innerHTML=`<div><span>${nameA}が勝つ確率（目安）</span><strong>${(e*100).toFixed(1)}%</strong></div><div><span>${nameA}が勝った場合</span><strong class="${deltaClass(w)}">${formatDelta(w)}</strong></div><div><span>引分 / 敗戦</span><strong>${formatDelta(d)} / ${formatDelta(l)}</strong></div>`;}
+  function renderSimulator(){
+    renderSimHeadToHead();
+    const a=Number(els.ratingA.value),b=Number(els.ratingB.value),k=parseOptionalK(els.kValue.value).value;
+    if(!els.ratingA.value||!els.ratingB.value||![a,b].every(Number.isFinite)||k===null){els.simResult.innerHTML='<p class="muted">2校を選ぶか、両方のレーティングを入れてください。</p>';return;}
+    if(state.simSchools.A&&state.simSchools.A===state.simSchools.B){els.simResult.innerHTML='<p class="muted">学校Aと学校Bに同じ学校が入っています。別の学校を選んでください。</p>';return;}
+    const e=expectation(a,b),pa=Math.round(e*1000)/10,pb=Math.round((100-pa)*10)/10,names=['A','B'].map(simSideLabel);
+    const row=(label,result)=>{const d=k*(result-e);return `<tr><th scope="row">${escapeHtml(label)}</th>${[[a,d],[b,-d]].map(([r,x])=>`<td><strong>${formatRating(r+x)}</strong> <span class="${deltaClass(x)}">${formatDelta(x)}</span></td>`).join('')}</tr>`;};
+    els.simResult.innerHTML=`<h3 class="sim-result-title">勝つ確率（目安）</h3>
+      <div class="sim-chance"><p><span>${escapeHtml(names[0])}</span><strong>${pa.toFixed(1)}%</strong></p><p><span>${escapeHtml(names[1])}</span><strong>${pb.toFixed(1)}%</strong></p></div>
+      <div class="sim-bar" aria-hidden="true"><i class="cmp-0" style="flex-grow:${pa}"></i><i class="cmp-2" style="flex-grow:${pb}"></i></div>
+      <h3 class="sim-result-title">試合後のレーティング</h3>
+      <div class="table-card"><table class="sim-table"><thead><tr><th scope="col">結果</th>${names.map(n=>`<th scope="col">${escapeHtml(n)}</th>`).join('')}</tr></thead><tbody>${row(`${names[0]}の勝ち`,1)}${row('引き分け',.5)}${row(`${names[1]}の勝ち`,0)}</tbody></table></div>`;
+  }
+  // 学校を選んでいない側は「学校A」「学校B」。同じ名前の学校どうしのときは都道府県を付ける
+  function simSideLabel(side){
+    const at=x=>state.simSchools[x]?state.schoolMap.get(state.simSchools[x]):null,s=at(side),other=at(side==='A'?'B':'A');
+    return !s?`学校${side}`:other&&other.name===s.name?`${s.name}（${s.pref}）`:s.name;
+  }
+  function setSimSchool(side,school){const refs=simSideEls(side);state.simSchools[side]=school.key;if(refs.input)refs.input.value=`${school.name}（${school.pref}）`;if(refs.rating)refs.rating.value=formatRating(school.rating);}
+  // はじめて表示するときは、全国1位と2位の対戦を入れておく。選んだ学校のレーティングは、データが新しくなったら入れ直す
+  function fillSimDefaults(){
+    if(!state.ready)return;
+    if(!state.simTouched&&!state.simSchools.A&&!state.simSchools.B){const [a,b]=state.ranking.filter(s=>!s.isJoint);if(a&&b){setSimSchool('A',a);setSimSchool('B',b);}}
+    else for(const side of ['A','B']){const s=state.simSchools[side]&&state.schoolMap.get(state.simSchools[side]);if(s&&canViewSchoolRating(s))setSimSchool(side,s);}
+    renderSimulator();
+  }
   // ---------- シミュレーター：2校とも学校名から選んだときは、過去の公式戦での対戦成績も出す ----------
   // 学校別データ（1校数KB）から探す。学校Aのデータが使えないときは、学校Bのデータを勝ち負けを入れ替えて使う
   function simHeadToHeadGames(a,b){
@@ -1262,41 +1399,40 @@
     const count=r=>games.filter(g=>g.result===r).length,w=count('W'),l=count('L'),d=count('D');
     const recent=[...games].sort((x,y)=>String(y.date).localeCompare(String(x.date))).slice(0,5);
     box.innerHTML=games.length
-      ?`<h3 class="sim-h2h-title">過去の公式戦での対戦</h3><p class="sim-h2h-summary">${escapeHtml(a.name)}から見て <strong>${w}勝${l}敗${d?`${d}分`:''}</strong></p><ul class="sim-h2h-list">${recent.map(g=>`<li><span class="sim-h2h-date">${escapeHtml(g.date)}</span><span class="sim-h2h-score"><span class="match-result-${escapeHtml(g.result)}">${resultMark(g.result)}</span> ${escapeHtml(g.scored)}-${escapeHtml(g.allowed)}</span><span class="sim-h2h-tournament">${escapeHtml(g.tournament)} ${escapeHtml(stageLabel(g.stage))}</span></li>`).join('')}</ul>${games.length>5?`<p class="footnote">新しい順に5試合を表示しています（全${games.length}試合）。</p>`:''}`
+      ?`<h3 class="sim-h2h-title">過去の公式戦での対戦</h3><p class="sim-h2h-summary">${escapeHtml(a.name)}から見て <strong>${recordText(w,l,d)}</strong></p><ul class="sim-h2h-list">${recent.map(g=>`<li><span class="sim-h2h-date">${escapeHtml(formatDate(g.date))}</span><span class="sim-h2h-score"><span class="match-result-${escapeHtml(g.result)}">${resultMark(g.result)}</span> ${escapeHtml(g.scored)}-${escapeHtml(g.allowed)}</span><span class="sim-h2h-tournament">${escapeHtml(g.tournament)} ${escapeHtml(stageLabel(g.stage))}</span></li>`).join('')}</ul>${games.length>5?`<p class="footnote">新しい順に5試合（全${games.length}試合）。</p>`:''}`
       :`<p class="muted">収録している公式戦では、${escapeHtml(a.name)}と${escapeHtml(b.name)}の対戦はありません。</p>`;
     box.classList.remove('hidden');
   }
   // ---------- シミュレーター：学校名から選ぶ（公開中のランキングの学校。選ぶと現在のレーティングが入る） ----------
   function simSideEls(side){return side==='A'?{input:els.simSchoolA,results:els.simSchoolAResults,rating:els.ratingA}:{input:els.simSchoolB,results:els.simSchoolBResults,rating:els.ratingB};}
-  function simSchoolName(side){const s=state.simSchools[side]&&state.schoolMap.get(state.simSchools[side]);return s?s.name:'';}
   function hideSimSchoolResults(side){const refs=simSideEls(side);state.simSchoolHits[side]=[];if(refs.results){refs.results.innerHTML='';refs.results.classList.add('hidden');}}
   function renderSimSchoolSearch(side){
     const refs=simSideEls(side);if(!refs.input||!refs.results)return;
+    state.simTouched=true;
     // 学校名を書き換えたら、選んでいた学校は解除する（レーティングの数値はそのまま）
     if(state.simSchools[side]){state.simSchools[side]=null;renderSimulator();}
     const q=normalizeSearchText(refs.input.value);
     if(!q){hideSimSchoolResults(side);return;}
     if(!state.ready){refs.results.innerHTML='<div class="school-search-empty">データを読み込んでいます…</div>';refs.results.classList.remove('hidden');return;}
-    const hits=sortSearchHits(ratingVisibleSchools().filter(s=>schoolMatchesSearch(s,q)),q).slice(0,20);state.simSchoolHits[side]=hits;
+    const hits=RC.searchSchools(ratingVisibleSchools(),q).slice(0,20);state.simSchoolHits[side]=hits;
     refs.results.innerHTML=hits.length?hits.map((s,i)=>`<button class="school-search-item js-sim-school" type="button" data-index="${i}"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.pref)} · レーティング ${formatRating(s.rating)}</span></button>`).join(''):`<div class="school-search-empty">該当する学校がありません。${isAdmin()?'':`レーティング${PUBLIC_RATING_MIN}以上の学校から選べます。`}</div>`;
     refs.results.classList.remove('hidden');
     refs.results.querySelectorAll('.js-sim-school').forEach(b=>b.onclick=()=>selectSimSchool(side,Number(b.dataset.index)));
   }
   function selectSimSchool(side,index){
     const refs=simSideEls(side),s=state.simSchoolHits[side]?.[index];if(!s)return;
-    refs.input.value=`${s.name}（${s.pref}）`;hideSimSchoolResults(side);state.simSchools[side]=s.key;
-    if(refs.rating)refs.rating.value=formatRating(s.rating);
-    renderSimulator();refs.rating?.focus({preventScroll:true});
+    hideSimSchoolResults(side);setSimSchool(side,s);renderSimulator();refocusSearch(refs.input);
   }
   function bindSimSchoolPickers(){
     for(const side of ['A','B']){
       const refs=simSideEls(side);if(!refs.input)continue;
       refs.input.addEventListener('input',()=>renderSimSchoolSearch(side));
-      refs.input.addEventListener('keydown',e=>{if(e.key==='Escape')hideSimSchoolResults(side);else if(e.key==='Enter'){e.preventDefault();if(state.simSchoolHits[side]?.length)selectSimSchool(side,0);}});
+      bindSearchEnter(refs.input,()=>state.simSchoolHits[side],index=>selectSimSchool(side,index));
+      // 入っている学校名は、欄を選ぶと全体を選択する（そのまま次の学校名を打てる）
+      refs.input.addEventListener('focus',()=>refs.input.select());
       // レーティングを手で書き換えたら、選んでいた学校は解除する
-      refs.rating?.addEventListener('input',()=>{if(!state.simSchools[side])return;state.simSchools[side]=null;refs.input.value='';renderSimulator();});
+      refs.rating?.addEventListener('input',()=>{state.simTouched=true;if(!state.simSchools[side])return;state.simSchools[side]=null;refs.input.value='';renderSimulator();});
     }
-    document.addEventListener('click',e=>{for(const side of ['A','B']){const refs=simSideEls(side);if(refs.results&&!refs.results.classList.contains('hidden')&&!refs.input?.closest('.school-search-wrap')?.contains(e.target))hideSimSchoolResults(side);}});
   }
 
   async function loadSiteSettings(){
@@ -1807,12 +1943,36 @@
   const renderRankingDebounced=debounce(()=>{state.rankingPage=1;renderRanking();},140);
   const renderPrefShareDebounced=debounce(()=>renderPrefShareTrend(),180);
   const renderSchoolSearchDebounced=debounce(()=>renderSchoolSearch(),120);
-  const renderRecordSearchDebounced=debounce(()=>renderRecordSchoolSearch(),120);
 
-  function bindEvents(){els.siteSettingsForm?.addEventListener('submit',handleSiteSettingsSave);document.querySelectorAll('.admin-public-toggle [data-setting]').forEach(input=>input.addEventListener('change',()=>handlePublicSettingChange(input)));els.searchInput.addEventListener('input',renderRankingDebounced);els.rankingPrefOptions?.addEventListener('change',e=>{const input=e.target.closest('input[type=\"checkbox\"]');if(!input)return;if(input.checked)state.selectedRankingPrefs.add(input.value);else state.selectedRankingPrefs.delete(input.value);updateRankingPrefSummary();state.rankingPage=1;renderRanking();});els.rankingPrefSelectAll?.addEventListener('click',()=>{const prefs=[...(els.rankingPrefOptions?.querySelectorAll('input[type=\"checkbox\"]')||[])].map(input=>input.value);state.selectedRankingPrefs=new Set(prefs);renderPrefFilter();state.rankingPage=1;renderRanking();});els.rankingPrefClear?.addEventListener('click',()=>{state.selectedRankingPrefs.clear();renderPrefFilter();state.rankingPage=1;renderRanking();});els.prefShareTopN?.addEventListener('input',()=>{if(String(els.prefShareTopN.value||'').trim())renderPrefShareDebounced();});els.prefShareTopN?.addEventListener('change',()=>renderPrefShareTrend());els.prefShareHead?.addEventListener('click',e=>{const b=e.target.closest('[data-pref-share-sort-year]');if(!b)return;const year=String(b.dataset.prefShareSortYear||'');if(state.prefShareSortYear===year)state.prefShareSortDir=state.prefShareSortDir==='desc'?'asc':'desc';else{state.prefShareSortYear=year;state.prefShareSortDir='desc';}renderPrefShareTrend();});[els.ratingMinFilter,els.ratingMaxFilter].forEach(x=>x?.addEventListener('input',renderRankingDebounced));els.rankingDate?.addEventListener('change',async()=>{state.rankingDate=els.rankingDate.value;state.rankingDateIsLatest=state.rankingDate===compareDatasetBounds().last;state.rankingPage=1;if(!state.rankingDateIsLatest&&!state.fullMatchesLoaded){const ok=await ensureFullMatches('過去ランキング用の全試合');if(!ok){state.rankingDateIsLatest=true;syncRankingDateInput(true);renderRanking();return;}}renderRanking();});els.rankingDateLatest?.addEventListener('click',()=>{state.rankingDateIsLatest=true;syncRankingDateInput(true);state.rankingPage=1;renderRanking();});els.rankingPageSize?.addEventListener('change',()=>{state.rankingPageSize=Number(els.rankingPageSize.value)||20;state.rankingPage=1;renderRanking();});els.rankingActiveOnly?.addEventListener('change',()=>{state.rankingPage=1;renderRanking();});els.rankingPrev?.addEventListener('click',()=>{if(state.rankingPage>1){state.rankingPage--;renderRanking();document.getElementById('ranking')?.scrollIntoView({behavior:'smooth',block:'start'});}});els.rankingNext?.addEventListener('click',()=>{state.rankingPage++;renderRanking();document.getElementById('ranking')?.scrollIntoView({behavior:'smooth',block:'start'});});els.rankingPageNumbers?.addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)goToRankingPage(b.dataset.page);});els.prefSort?.addEventListener('change',()=>{state.prefExpanded=false;renderPrefCards();});els.prefShowMoreButton?.addEventListener('click',()=>{state.prefExpanded=!state.prefExpanded;renderPrefCards();});els.schoolSearch?.addEventListener('input',renderSchoolSearchDebounced);els.schoolSearch?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.schoolSearchHits.length){e.preventDefault();selectSchoolSearchHit(0);}});els.recordSchoolSearch?.addEventListener('input',renderRecordSearchDebounced);els.recordSchoolSearch?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.recordSearchHits.length){e.preventDefault();selectRecordSearchHit(0);}});els.schoolSelect.addEventListener('focus',()=>{if(!state.schoolSelectPopulated)renderSchoolSelect(true);},{once:true});els.schoolSelect.addEventListener('change',()=>{state.selectedSchoolKey=els.schoolSelect.value;renderSchoolProfile();const sel=resolveSchool(state.selectedSchoolKey);if(sel){setSchoolTitle(sel);replaceSchoolUrl(sel);}});els.historyRange?.addEventListener('click',async e=>{const b=e.target.closest('[data-years]');if(!b)return;state.historyYears=b.dataset.years;els.historyRange.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));if(!state.fullMatchesLoaded&&!schoolDetailUsable(state.schoolMap.get(state.selectedSchoolKey))){const key=state.selectedSchoolKey;const ok=await ensureFullMatches('学校履歴用の全試合');if(!ok)return;if(key)state.selectedSchoolKey=key;}renderSchoolProfile();});els.matchYearFilter?.addEventListener('change',async()=>{if(!state.fullMatchesLoaded&&!schoolDetailUsable(state.schoolMap.get(state.selectedSchoolKey))){const key=state.selectedSchoolKey;const ok=await ensureFullMatches('学校戦績用の全試合');if(!ok)return;if(key)state.selectedSchoolKey=key;}renderSchoolProfile();});els.rankCompareSearch?.addEventListener('input',renderRankCompareSearch);els.rankCompareSearch?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.rankCompareSearchHits.length){e.preventDefault();addRankCompareSchool(0);}});els.rankCompareStartDate?.addEventListener('change',()=>{state.compareStartDate=els.rankCompareStartDate.value;renderRankCompareChart();});els.rankCompareEndDate?.addEventListener('change',()=>{state.compareEndDate=els.rankCompareEndDate.value;renderRankCompareChart();});els.rankCompareAllRange?.addEventListener('click',()=>{syncRankCompareDateInputs(true);renderRankCompareChart();});document.getElementById('rankCompareAddTop')?.addEventListener('click',()=>addTopRankCompareSchools(5));[els.ratingA,els.ratingB,els.kValue].forEach(i=>i.addEventListener('input',renderSimulator));bindSimSchoolPickers();els.kValue?.addEventListener('input',()=>{els.kValue.dataset.userEdited='1';});els.loginForm.addEventListener('submit',handleLogin);els.showResetButton.addEventListener('click',showResetRequest);els.resetRequestForm.addEventListener('submit',handleResetRequest);els.backToLoginButton.addEventListener('click',backToLogin);els.passwordSetupForm.addEventListener('submit',handlePasswordSetup);els.logoutButton.addEventListener('click',handleLogout);els.ratingCacheRebuildButton?.addEventListener('click',rebuildRatingCache);els.matchForm.addEventListener('submit',handleMatchSubmit);els.cancelEditButton.addEventListener('click',resetMatchForm);els.reloadButton.addEventListener('click',loadMatches);[els.adminMatchKeyword,els.adminMatchTournament,els.adminMatchSchool].forEach(x=>x?.addEventListener('input',renderAdminMatches));els.adminMatchDate?.addEventListener('change',renderAdminMatches);els.adminMatchClear?.addEventListener('click',clearAdminMatchSearch);els.duplicateScanButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('重複検知用の全試合');if(!ok)return;}toggleDuplicateView();});els.duplicateSelectAll?.addEventListener('change',()=>setAllDuplicateChecks(els.duplicateSelectAll.checked));els.duplicateMergeList?.addEventListener('change',e=>{if(e.target.closest('.js-merge-duplicate'))syncDuplicateSelectionState();});els.duplicateMergeButton?.addEventListener('click',mergeCheckedDuplicates);els.normalizeTournamentButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('大会名修正用の全試合');if(!ok)return;}normalizeTournamentNames();});els.aliasAddButton?.addEventListener('click',addSchoolAlias);els.aliasAddNameButton?.addEventListener('click',()=>{const names=[...(els.aliasNamesContainer?.querySelectorAll('.alias-name-input')||[])].map(x=>x.value);names.push('');renderSchoolAliasNameInputs(names);const inputs=els.aliasNamesContainer?.querySelectorAll('.alias-name-input');inputs?.[inputs.length-1]?.focus();});els.aliasNamesContainer?.addEventListener('click',e=>{const b=e.target.closest('.alias-name-remove');if(!b)return;const row=b.closest('.alias-name-row');row?.remove();const names=[...(els.aliasNamesContainer?.querySelectorAll('.alias-name-input')||[])].map(x=>x.value);renderSchoolAliasNameInputs(names.length?names:['']);});els.aliasCancelEditButton?.addEventListener('click',()=>resetSchoolAliasEditor(true));els.aliasRefreshButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('学校名候補検出用の全試合');if(!ok)return;}renderAliasSuggestions();if(els.aliasMessage)setMessage(els.aliasMessage,'登録済み試合を再検出しました。','success');});els.aliasListPrefFilter?.addEventListener('change',renderAliasList);els.tournamentAliasSaveButton?.addEventListener('click',saveTournamentAlias);els.tournamentAliasCancelEditButton?.addEventListener('click',()=>resetTournamentAliasEditor(true));els.tournamentAliasRefreshButton?.addEventListener('click',loadTournamentAliases);els.tournamentAliasYearFilter?.addEventListener('change',renderTournamentAliasList);els.schoolMergeProposalForm?.addEventListener('submit',submitSchoolMergeProposal);els.schoolMergeProposalType?.addEventListener('change',()=>{clearMergeProposalForm(false);updateProposalMode();});els.mergeProposalSchoolA?.addEventListener('input',()=>renderMergeProposalSearch('A'));els.mergeProposalSchoolB?.addEventListener('input',()=>renderMergeProposalSearch('B'));els.mergeProposalSchoolA?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.mergeProposalAHits.length){e.preventDefault();selectMergeProposalSchool('A',0);}});els.mergeProposalSchoolB?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.mergeProposalBHits.length){e.preventDefault();selectMergeProposalSchool('B',0);}});els.resultProposalMatchSearch?.addEventListener('input',renderResultProposalSearch);els.resultProposalMatchSearch?.addEventListener('keydown',e=>{if(e.key==='Enter'&&state.resultProposalHits.length){e.preventDefault();selectResultProposalMatch(0);}});[els.resultProposalScoreA,els.resultProposalScoreB].forEach(x=>x?.addEventListener('input',updateResultProposalSelection));els.schoolMergeProposalClear?.addEventListener('click',()=>clearMergeProposalForm(false));els.schoolReplacePreviewButton?.addEventListener('click',renderSchoolNameReplacementPreview);els.schoolReplaceApplyButton?.addEventListener('click',applySchoolNameReplacement);[els.schoolReplaceFrom,els.schoolReplaceTo].forEach(x=>x?.addEventListener('input',resetSchoolNameReplacementPreview));els.schoolReplaceMode?.addEventListener('change',resetSchoolNameReplacementPreview);els.reloadProposalsButton?.addEventListener('click',loadProposals);els.reloadHistoryButton?.addEventListener('click',loadEditHistory);document.addEventListener('click',e=>{if(els.schoolSearchResults&&!e.target.closest('.school-search-wrap'))els.schoolSearchResults.classList.add('hidden');if(els.recordSchoolSearchResults&&!e.target.closest('.record-school-search-wrap'))els.recordSchoolSearchResults.classList.add('hidden');if(els.rankCompareSearchResults&&!e.target.closest('.rank-compare-search-wrap'))els.rankCompareSearchResults.classList.add('hidden');if(!e.target.closest('.proposal-school-search-wrap')&&!e.target.closest('.proposal-match-search-wrap')){els.mergeProposalSchoolAResults?.classList.add('hidden');els.mergeProposalSchoolBResults?.classList.add('hidden');els.resultProposalMatchResults?.classList.add('hidden');}});}
+  // ---------- 学校を探す欄（学校詳細・順位推移・シミュレーター・修正提案）の共通の操作 ----------
+  // 日本語入力の変換を確定する Enter では、候補を選ばない
+  function isComposingKey(e){return e.isComposing||e.keyCode===229;}
+  // Enter で候補のいちばん上を選ぶ（候補を出しているときだけ）
+  function bindSearchEnter(input,hits,select){
+    input?.addEventListener('keydown',e=>{
+      if(e.key!=='Enter'||isComposingKey(e))return;e.preventDefault();
+      if(hits()?.length&&!input.closest('.school-search-wrap')?.querySelector('.school-search-results')?.classList.contains('hidden'))select(0);
+    });
+  }
+  // 選んだあと、続けて検索できるように欄へ戻る（スマホではキーボードが開いてしまうので戻らない）
+  function refocusSearch(input){if(window.matchMedia?.('(hover: hover)').matches)input?.focus({preventScroll:true});}
+  // ↓↑で候補を移動、Esc で閉じる。欄の外を押しても閉じ、欄をもう一度押すと候補を出し直す
+  function bindSearchLists(){
+    document.addEventListener('keydown',e=>{
+      const wrap=e.target.closest?.('.school-search-wrap'),list=wrap?.querySelector('.school-search-results');if(!list||list.classList.contains('hidden')||isComposingKey(e))return;
+      const input=wrap.querySelector('input'),items=[...list.querySelectorAll('button')],at=items.indexOf(document.activeElement);
+      if(e.key==='ArrowDown'&&items.length){e.preventDefault();items[Math.min(items.length-1,at+1)].focus();}
+      else if(e.key==='ArrowUp'&&at>=0){e.preventDefault();(at?items[at-1]:input).focus();}
+      else if(e.key==='Escape'){e.preventDefault();list.classList.add('hidden');if(at>=0)input.focus();}
+    });
+    document.addEventListener('click',e=>document.querySelectorAll('.school-search-results:not(.hidden)').forEach(list=>{if(!list.closest('.school-search-wrap')?.contains(e.target))list.classList.add('hidden');}));
+    for(const [input,render] of [[els.schoolSearch,renderSchoolSearch],[els.rankCompareSearch,renderRankCompareSearch]])input?.addEventListener('click',()=>{if(input.value.trim())render();});
+  }
+
+  function bindEvents(){els.siteSettingsForm?.addEventListener('submit',handleSiteSettingsSave);document.querySelectorAll('.admin-public-toggle [data-setting]').forEach(input=>input.addEventListener('change',()=>handlePublicSettingChange(input)));els.searchInput.addEventListener('input',renderRankingDebounced);els.rankingPrefOptions?.addEventListener('change',e=>{const input=e.target.closest('input[type=\"checkbox\"]');if(!input)return;if(input.checked)state.selectedRankingPrefs.add(input.value);else state.selectedRankingPrefs.delete(input.value);updateRankingPrefSummary();state.rankingPage=1;renderRanking();});els.rankingPrefSelectAll?.addEventListener('click',()=>{const prefs=[...(els.rankingPrefOptions?.querySelectorAll('input[type=\"checkbox\"]')||[])].map(input=>input.value);state.selectedRankingPrefs=new Set(prefs);renderPrefFilter();state.rankingPage=1;renderRanking();});els.rankingPrefClear?.addEventListener('click',()=>{state.selectedRankingPrefs.clear();renderPrefFilter();state.rankingPage=1;renderRanking();});els.prefShareTopN?.addEventListener('input',()=>{if(String(els.prefShareTopN.value||'').trim())renderPrefShareDebounced();});els.prefShareTopN?.addEventListener('change',()=>renderPrefShareTrend());els.prefShareHead?.addEventListener('click',e=>{const b=e.target.closest('[data-pref-share-sort-year]');if(!b)return;const year=String(b.dataset.prefShareSortYear||'');if(state.prefShareSortYear===year)state.prefShareSortDir=state.prefShareSortDir==='desc'?'asc':'desc';else{state.prefShareSortYear=year;state.prefShareSortDir='desc';}renderPrefShareTrend();});[els.ratingMinFilter,els.ratingMaxFilter].forEach(x=>x?.addEventListener('input',renderRankingDebounced));els.rankingDate?.addEventListener('change',async()=>{state.rankingDate=els.rankingDate.value;state.rankingDateIsLatest=state.rankingDate===compareDatasetBounds().last;state.rankingPage=1;if(!state.rankingDateIsLatest&&!state.fullMatchesLoaded){const ok=await ensureFullMatches('過去ランキング用の全試合');if(!ok){state.rankingDateIsLatest=true;syncRankingDateInput(true);renderRanking();return;}}renderRanking();});els.rankingDateLatest?.addEventListener('click',()=>{state.rankingDateIsLatest=true;syncRankingDateInput(true);state.rankingPage=1;renderRanking();});els.rankingPageSize?.addEventListener('change',()=>{state.rankingPageSize=Number(els.rankingPageSize.value)||20;state.rankingPage=1;renderRanking();});els.rankingActiveOnly?.addEventListener('change',()=>{state.rankingPage=1;renderRanking();});els.rankingPrev?.addEventListener('click',()=>{if(state.rankingPage>1){state.rankingPage--;renderRanking();document.getElementById('ranking')?.scrollIntoView({behavior:'smooth',block:'start'});}});els.rankingNext?.addEventListener('click',()=>{state.rankingPage++;renderRanking();document.getElementById('ranking')?.scrollIntoView({behavior:'smooth',block:'start'});});els.rankingPageNumbers?.addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)goToRankingPage(b.dataset.page);});els.prefSort?.addEventListener('change',()=>{state.prefExpanded=false;renderPrefCards();});els.prefShowMoreButton?.addEventListener('click',()=>{state.prefExpanded=!state.prefExpanded;renderPrefCards();});els.schoolSearch?.addEventListener('input',renderSchoolSearchDebounced);bindSearchEnter(els.schoolSearch,()=>{renderSchoolSearch();return state.schoolSearchHits;},selectSchoolSearchHit);els.historyRange?.addEventListener('click',async e=>{const b=e.target.closest('[data-years]');if(!b)return;state.historyYears=b.dataset.years;els.historyRange.querySelectorAll('button').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b));});if(!state.fullMatchesLoaded&&!schoolDetailUsable(state.schoolMap.get(state.selectedSchoolKey))){const key=state.selectedSchoolKey;const ok=await ensureFullMatches('学校履歴用の全試合');if(!ok)return;if(key)state.selectedSchoolKey=key;}renderSchoolProfile();});els.matchYearFilter?.addEventListener('change',async()=>{if(!state.fullMatchesLoaded&&!schoolDetailUsable(state.schoolMap.get(state.selectedSchoolKey))){const key=state.selectedSchoolKey;const ok=await ensureFullMatches('学校戦績用の全試合');if(!ok)return;if(key)state.selectedSchoolKey=key;}renderSchoolProfile();});els.rankCompareSearch?.addEventListener('input',renderRankCompareSearch);bindSearchEnter(els.rankCompareSearch,()=>state.rankCompareSearchHits,addRankCompareSchool);[els.rankCompareStartDate,els.rankCompareEndDate].forEach(x=>{x?.addEventListener('change',setRankCompareDates);x?.addEventListener('blur',()=>setTimeout(syncRankCompareRange));});els.rankCompareRange?.addEventListener('click',e=>{const b=e.target.closest('[data-range]');if(!b)return;state.compareRange=b.dataset.range;renderRankCompareChart();});els.rankCompareTableDetails?.addEventListener('toggle',renderRankCompareTable);document.getElementById('rankCompareAddTop')?.addEventListener('click',()=>addTopRankCompareSchools(5));[els.ratingA,els.ratingB,els.kValue].forEach(i=>i.addEventListener('input',renderSimulator));bindSimSchoolPickers();els.kValue?.addEventListener('input',()=>{els.kValue.dataset.userEdited='1';});els.loginForm.addEventListener('submit',handleLogin);els.showResetButton.addEventListener('click',showResetRequest);els.resetRequestForm.addEventListener('submit',handleResetRequest);els.backToLoginButton.addEventListener('click',backToLogin);els.passwordSetupForm.addEventListener('submit',handlePasswordSetup);els.logoutButton.addEventListener('click',handleLogout);els.ratingCacheRebuildButton?.addEventListener('click',rebuildRatingCache);els.matchForm.addEventListener('submit',handleMatchSubmit);els.cancelEditButton.addEventListener('click',resetMatchForm);els.reloadButton.addEventListener('click',loadMatches);[els.adminMatchKeyword,els.adminMatchTournament,els.adminMatchSchool].forEach(x=>x?.addEventListener('input',renderAdminMatches));els.adminMatchDate?.addEventListener('change',renderAdminMatches);els.adminMatchClear?.addEventListener('click',clearAdminMatchSearch);els.duplicateScanButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('重複検知用の全試合');if(!ok)return;}toggleDuplicateView();});els.duplicateSelectAll?.addEventListener('change',()=>setAllDuplicateChecks(els.duplicateSelectAll.checked));els.duplicateMergeList?.addEventListener('change',e=>{if(e.target.closest('.js-merge-duplicate'))syncDuplicateSelectionState();});els.duplicateMergeButton?.addEventListener('click',mergeCheckedDuplicates);els.normalizeTournamentButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('大会名修正用の全試合');if(!ok)return;}normalizeTournamentNames();});els.aliasAddButton?.addEventListener('click',addSchoolAlias);els.aliasAddNameButton?.addEventListener('click',()=>{const names=[...(els.aliasNamesContainer?.querySelectorAll('.alias-name-input')||[])].map(x=>x.value);names.push('');renderSchoolAliasNameInputs(names);const inputs=els.aliasNamesContainer?.querySelectorAll('.alias-name-input');inputs?.[inputs.length-1]?.focus();});els.aliasNamesContainer?.addEventListener('click',e=>{const b=e.target.closest('.alias-name-remove');if(!b)return;const row=b.closest('.alias-name-row');row?.remove();const names=[...(els.aliasNamesContainer?.querySelectorAll('.alias-name-input')||[])].map(x=>x.value);renderSchoolAliasNameInputs(names.length?names:['']);});els.aliasCancelEditButton?.addEventListener('click',()=>resetSchoolAliasEditor(true));els.aliasRefreshButton?.addEventListener('click',async()=>{if(!state.fullMatchesLoaded){const ok=await ensureFullMatches('学校名候補検出用の全試合');if(!ok)return;}renderAliasSuggestions();if(els.aliasMessage)setMessage(els.aliasMessage,'登録済み試合を再検出しました。','success');});els.aliasListPrefFilter?.addEventListener('change',renderAliasList);els.tournamentAliasSaveButton?.addEventListener('click',saveTournamentAlias);els.tournamentAliasCancelEditButton?.addEventListener('click',()=>resetTournamentAliasEditor(true));els.tournamentAliasRefreshButton?.addEventListener('click',loadTournamentAliases);els.tournamentAliasYearFilter?.addEventListener('change',renderTournamentAliasList);els.schoolMergeProposalForm?.addEventListener('submit',submitSchoolMergeProposal);els.schoolMergeProposalType?.addEventListener('change',()=>{clearMergeProposalForm(false);updateProposalMode();});els.mergeProposalSchoolA?.addEventListener('input',()=>renderMergeProposalSearch('A'));els.mergeProposalSchoolB?.addEventListener('input',()=>renderMergeProposalSearch('B'));bindSearchEnter(els.mergeProposalSchoolA,()=>state.mergeProposalAHits,index=>selectMergeProposalSchool('A',index));bindSearchEnter(els.mergeProposalSchoolB,()=>state.mergeProposalBHits,index=>selectMergeProposalSchool('B',index));els.resultProposalMatchSearch?.addEventListener('input',renderResultProposalSearch);bindSearchEnter(els.resultProposalMatchSearch,()=>state.resultProposalHits,selectResultProposalMatch);[els.resultProposalScoreA,els.resultProposalScoreB].forEach(x=>x?.addEventListener('input',updateResultProposalSelection));els.schoolMergeProposalClear?.addEventListener('click',()=>clearMergeProposalForm(false));els.schoolReplacePreviewButton?.addEventListener('click',renderSchoolNameReplacementPreview);els.schoolReplaceApplyButton?.addEventListener('click',applySchoolNameReplacement);[els.schoolReplaceFrom,els.schoolReplaceTo].forEach(x=>x?.addEventListener('input',resetSchoolNameReplacementPreview));els.schoolReplaceMode?.addEventListener('change',resetSchoolNameReplacementPreview);els.reloadProposalsButton?.addEventListener('click',loadProposals);els.reloadHistoryButton?.addEventListener('click',loadEditHistory);bindSearchLists();}
 
   function renderStaticConfig(){const showK=featureVisible('k_values'),vals=configuredKValues(),lo=Math.min(...vals),hi=Math.max(...vals),retentionPct=(newTeamRetentionRate()*100).toFixed(0);if(els.heroInitial)els.heroInitial.textContent=ratingCfg.initial;if(els.heroDivisor)els.heroDivisor.textContent=ratingCfg.divisor;if(els.heroK)els.heroK.textContent=showK?`大会により ${lo}〜${hi}`:'大会の格に応じて変動';if(els.heroRetention)els.heroRetention.textContent=`${retentionPct}%`;if(els.heroFormula)els.heroFormula.textContent="R' = R + K × (W − We)";if(els.kValue&&els.kValue.tagName==='SELECT'){const cur=els.kValue.selectedOptions?.[0]?.dataset.type||'summer_qualifier';els.kValue.innerHTML=Object.entries(TOURNAMENT_TYPES).map(([t,v])=>`<option value="${kForType(t)}" data-type="${t}"${t===cur?' selected':''}>${escapeHtml(v.label)}${showK?`（K=${kForType(t)}）`:''}</option>`).join('');}else if(els.kValue&&!els.kValue.dataset.userEdited)els.kValue.value=showK?summerQualifierK():ratingCfg.defaultK;if(els.matchK)els.matchK.placeholder='大会タグから自動決定（空欄でOK）';if(els.matchKValues)els.matchKValues.innerHTML=[...new Set(vals)].sort((a,b)=>a-b).map(v=>`<option value="${v}"></option>`).join('');if(els.methodKText)els.methodKText.textContent=showK?`K値（1試合で動く幅）：秋季予選${autumnQualifierK()} / 秋季地区${autumnRegionalK()} / 神宮${meijiJinguK()} / 春甲子園1回戦〜準々決勝${springKoshienEarlyK()} / 春甲子園準決勝・決勝${springKoshienFinalK()} / 春季予選${springQualifierK()} / 春季地区${springRegionalK()} / 夏予選${summerQualifierK()} / 夏甲子園1回戦〜準々決勝${summerMainEarlyK()} / 夏甲子園準決勝・決勝${summerMainFinalK()} / 国スポ${kokuspoK()}。大会名ではなく各試合の大会タグで決定し、手動Kがある場合だけ手動値を優先します。`:'K値（1試合で動く幅）は大会の格に応じて決まり、甲子園などの全国大会ほど大きくなります。';if(els.methodRetentionText)els.methodRetentionText.textContent=`3年生が引退して新チームになるときは、1500からの差の${retentionPct}%だけを引き継ぎます。各校の夏の大会の最後の試合を反映した直後に行い、夏の大会に出なかった年の分は、次の公式戦の直前にまとめて行います。`;syncSiteSettingsForm();renderSimulator();}
-  async function init(){bindEvents();bindHashRouting();bindRankingFilterToggle();updateProposalMode();renderStaticConfig();renderSimulator();resetMatchForm();if(!isConfigReady()){setDataStatus('要設定');showSetupNotice('<strong>Supabaseの接続情報が未設定です。</strong> config.js を設定してください。');els.loginPanel.classList.add('hidden');els.adminUnavailable.textContent='config.jsを設定すると利用できます。';els.adminUnavailable.classList.remove('hidden');if(!globalRatingReadyResolved&&resolveGlobalRatingReady){globalRatingReadyResolved=true;resolveGlobalRatingReady(null);}return;}state.client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);window.KOKOYAKYU_SUPABASE=state.client;els.adminUnavailable.classList.add('hidden');
+  async function init(){bindEvents();bindHashRouting();bindRankingFilterToggle();bindChartPage();updateProposalMode();renderStaticConfig();renderSimulator();resetMatchForm();if(!isConfigReady()){setDataStatus('要設定');showSetupNotice('<strong>Supabaseの接続情報が未設定です。</strong> config.js を設定してください。');els.loginPanel.classList.add('hidden');els.adminUnavailable.textContent='config.jsを設定すると利用できます。';els.adminUnavailable.classList.remove('hidden');if(!globalRatingReadyResolved&&resolveGlobalRatingReady){globalRatingReadyResolved=true;resolveGlobalRatingReady(null);}return;}state.client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);window.KOKOYAKYU_SUPABASE=state.client;els.adminUnavailable.classList.add('hidden');
     // 設定とログイン状態を確かめている間に、ランキングのデータも読み始める（表示までの待ち時間を短くする）
     const early={meta:fetchRatingCacheMeta(),rows:fetchStaticRatingRows()};
     const settingsReady=Promise.all([loadSiteSettings(),loadTournamentKSettings()]);
@@ -1820,12 +1980,12 @@
     const staticCache=await early.rows;applyStaticSettings(staticCache);
     await restoreSession();
     const shownStatic=showStaticRatingCache(staticCache);
-    if(shownStatic)applyHashRoute({initial:true});
+    if(shownStatic)applyFirstRoute();
     const shownSettings=publicSettingsSignature();
     await settingsReady;
     // 公開設定が data/ratings.json を作った後に変わっていたら、新しい設定で描き直す
     if(shownStatic&&publicSettingsSignature()!==shownSettings)renderAll(true);
-    const cached=await loadRatingCache(early,{shownStatic});if(cached&&!shownStatic)applyHashRoute({initial:true});if(!cached){setDataStatus('キャッシュ未作成');showSetupNotice('<strong>高速表示キャッシュがありません。</strong> 管理者でログインし「全試合から再計算して更新」を1回実行してください。通常閲覧では全試合を自動読み込みしません。');if(!globalRatingReadyResolved&&resolveGlobalRatingReady){globalRatingReadyResolved=true;resolveGlobalRatingReady(null);}}}
+    const cached=await loadRatingCache(early,{shownStatic});if(cached&&!shownStatic)applyFirstRoute();if(!cached){setDataStatus('キャッシュ未作成');showSetupNotice('<strong>高速表示キャッシュがありません。</strong> 管理者でログインし「全試合から再計算して更新」を1回実行してください。通常閲覧では全試合を自動読み込みしません。');if(!globalRatingReadyResolved&&resolveGlobalRatingReady){globalRatingReadyResolved=true;resolveGlobalRatingReady(null);}}}
   init().catch(e=>{console.error(e);setDataStatus('エラー');showSetupNotice(`<code>${escapeHtml(e.message||e)}</code>`);});
   }
 })();
