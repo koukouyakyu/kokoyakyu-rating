@@ -310,8 +310,6 @@ tr.is-top .rating-plot i { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; b
   box-shadow: none;
 }
 .method-grid { gap: 32px 40px; }
-.sim-result > div { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0 0; background: none; }
-.sim-result strong { font-family: var(--serif); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .formula {
   border-radius: 0;
   border-left: 2px solid var(--ivy);
@@ -379,8 +377,6 @@ footer { background: none; }
 /* 運営者向け画面は #admin で開いたときだけ表示 */
 .operator-hidden { display: none !important; }
 
-/* シミュレーターの大会選択 */
-.sim-grid select { width: 100%; }
 
 
 /* ---------- rev50（2026-12-19）：冒頭を短く・集計は3項目・誤りの報告は折りたたむ ---------- */
@@ -430,8 +426,8 @@ footer { background: none; }
 /* ---------- rev51（2026-12-19）：順位推移の空の枠・学校ページへのリンク ---------- */
 /* 順位推移：学校を選ぶまでは、期間の入力とグラフの枠を出さない（app.js が .is-empty を付ける） */
 .rank-compare-card.is-empty .rank-compare-toolbar,
-.rank-compare-card.is-empty .rank-chart-scroll,
-.rank-compare-card.is-empty .rank-compare-legend { display: none; }
+.rank-compare-card.is-empty .history-range-status,
+.rank-compare-card.is-empty .rank-chart-box { display: none; }
 .rank-compare-card.is-empty .rank-compare-selected { margin-bottom: 0; }
 
 /* 学校詳細：学校ページ（大会別の成績・よく対戦する相手）へのリンク */
@@ -439,12 +435,190 @@ footer { background: none; }
 .school-page-link:hover { text-decoration-color: var(--ink); }
 .school-page-link.hidden { display: none; }
 
-/* スマホ：縦に並べた欄が、横並び用の flex の幅（280px・240px・140px）を高さとして使い、
-   学校詳細の検索欄と学校の一覧・順位推移の日付欄が縦に大きく伸びていたのを直す */
-@media (max-width: 760px) {
-  .school-picker > .school-search-wrap,
-  .school-picker > select { flex: 0 0 auto; }
+/* ---------- rev52（2026-12-22）：学校の検索を1つに・戦績を詰める・グラフを画面の幅で描く・シミュレーターを左右に ---------- */
+/* 順位推移の線の色（学校ごと）。色覚の違いがあっても隣どうしを見分けられるか、数値で確かめて選んだ10色 */
+.cmp-0 { --cmp: #0D8750; } .cmp-1 { --cmp: #77249F; } .cmp-2 { --cmp: #1881E1; } .cmp-3 { --cmp: #E24D87; } .cmp-4 { --cmp: #962905; }
+.cmp-5 { --cmp: #819808; } .cmp-6 { --cmp: #A91E76; } .cmp-7 { --cmp: #189EA9; } .cmp-8 { --cmp: #9A6509; } .cmp-9 { --cmp: #4B4FCC; }
+.cmp-key { display: inline-block; flex: 0 0 auto; width: 16px; height: 3px; border-radius: 2px; background: var(--cmp); }
+
+/* 学校詳細：検索欄は見出しの右上に1つだけ */
+.schools-head { align-items: flex-start; }
+.school-finder { display: grid; flex: 0 1 460px; gap: 6px; min-width: 0; }
+.school-finder-label { font-size: 0.84rem; font-weight: 700; }
+.school-finder-note { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.6; }
+.school-finder .admin-public-toggle { justify-self: start; }
+
+/* レーティング1500未満の学校：順位・推移の枠を出さず、公開していないことを1行で伝える */
+.record-only-note { display: none; margin: 18px 0; color: var(--muted); font-size: 0.88rem; }
+.is-record-only .record-only-note { display: block; }
+.is-record-only .rating-big,
+.is-record-only .history-wrap,
+.is-record-only .stats-row > div:not(:last-child) { display: none; }
+.is-record-only .stats-row { grid-template-columns: 1fr; }
+.year-records h4 { margin: 0 0 4px; }
+.year-records th, .year-records td { padding: 8px 14px 8px 0; white-space: normal; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.year-records thead th { font-size: 0.74rem; }
+.year-records tbody th { border-bottom-color: var(--line); color: var(--ink); white-space: nowrap; }
+.year-records td:nth-child(2) { white-space: nowrap; }
+
+/* 戦績：1試合を2行に（日付と大会／相手と得点・レーティングの増減） */
+#matchYearFilter { width: auto; min-width: 0; }
+.match-row { padding: 9px 0; }
+.match-main { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; }
+.match-row .match-main strong { margin: 0; }
+.match-score { margin-left: 0.35em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.match-change { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.match-change b { display: inline-block; min-width: 3.2em; text-align: right; font-weight: 700; }
+
+/* グラフ：1目盛り＝1px で描くので、文字はどの画面でも同じ大きさになる */
+.scrub-chart { display: block; width: 100%; height: auto; overflow: visible; cursor: crosshair; touch-action: pan-y; }
+.scrub-chart:focus { outline: none; }
+.scrub-chart:focus-visible { outline: 2px solid var(--ivy); outline-offset: 4px; }
+.chart-axis, .rank-chart-grid { stroke: var(--line); }
+.chart-date-label, .rank-chart-label { font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart-label { font-variant-numeric: tabular-nums; }
+.chart-dot { fill: var(--paper); stroke: var(--ivy); stroke-width: 1.6; }
+.chart-regression-dot { stroke-width: 1.8; }
+.chart-peak-dot { fill: var(--ivy); stroke: var(--paper); stroke-width: 2; }
+.chart-peak-label { fill: var(--ink); stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-size: 12px; font-weight: 700; }
+.chart-cursor { pointer-events: none; }
+.chart-cursor line { stroke: var(--ink); stroke-width: 1; opacity: 0.5; }
+.chart-cursor circle { fill: var(--ivy); stroke: var(--paper); stroke-width: 2; }
+.history-chart-legend .history-chart-hint { flex-basis: 100%; }
+.history-range-status { font-weight: 500; }
+.history-legend-normal, .history-legend-regression { width: 8px; height: 8px; border-width: 1.6px; }
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 9px 12px;
+  background: #FFFFFF;
+  box-shadow: 0 8px 24px rgba(30, 42, 35, 0.16);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  pointer-events: none;
+}
+.chart-tooltip strong { font-family: var(--serif); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.chart-tooltip strong b { font-family: var(--sans); font-size: 0.82rem; }
+.chart-tip-sub, .chart-tip-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-tip-row { display: grid; grid-template-columns: 16px minmax(3.4em, auto) 1fr auto; align-items: center; gap: 8px; }
+.chart-tip-row b { font-variant-numeric: tabular-nums; }
+
+/* 順位推移の比較 */
+.rank-compare-card, .sim-card { border: 0; border-radius: 0; padding: 0; background: none; }
+.rank-compare-selected { gap: 6px 8px; min-height: 0; }
+.rank-school-chip { border-radius: 3px; padding: 4px 4px 4px 10px; background: #FFFFFF; font-weight: 500; }
+.rank-school-chip b { font-variant-numeric: tabular-nums; }
+.rank-school-chip small { font-size: inherit; }
+.rank-school-chip button { width: 28px; height: 28px; border-radius: 3px; background: none; color: var(--muted); font-size: 1.05rem; }
+.rank-school-chip button:hover { background: rgba(30, 42, 35, 0.08); color: var(--ink); }
+.rank-compare-toolbar { margin: 18px 0 4px; }
+.rank-chart-box { margin-top: 8px; }
+.cmp-line { fill: none; stroke: var(--cmp); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-dot, .chart-cursor .cmp-dot { fill: var(--cmp); stroke: var(--paper); stroke-width: 2; }
+.cmp-leader { fill: none; stroke: var(--cmp); stroke-width: 1; opacity: 0.7; }
+.cmp-name { fill: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rank-compare-table { margin-top: 14px; font-size: 0.88rem; }
+.rank-compare-table.hidden { display: none; }
+.rank-compare-table summary { width: max-content; cursor: pointer; font-weight: 500; }
+.rank-compare-table .table-card { max-height: 360px; margin-top: 8px; overflow: auto; }
+.rank-compare-table th, .rank-compare-table td { padding: 7px 12px 7px 0; font-variant-numeric: tabular-nums; }
+.rank-compare-table tbody th { border-bottom-color: var(--line); }
+
+/* ランキング：絞り込みの部品の高さと並びをそろえる */
+#ranking { padding-top: 36px; }
+#ranking .controls { align-items: center; gap: 10px 20px; }
+/* 1行目は検索と都道府県、2行目に残りの条件 */
+#ranking #searchInput { flex: 1 1 calc(100% - 260px); width: auto; }
+#ranking .ranking-pref-chooser { flex: 0 0 240px; }
+#ranking .rating-range-filter, #ranking .ranking-date-filter label, #ranking .ranking-active-filter, #ranking .ranking-page-size-label { font-size: 0.84rem; font-weight: 500; }
+.ranking-date-filter { align-items: center; }
+.ranking-date-filter label { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ranking-date-filter .btn { min-height: 44px; }
+.ranking-pref-chooser > summary::after { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin: -4px 2px 0 0; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.ranking-pref-chooser[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.ranking-pref-chooser > summary strong { margin-left: auto; }
+
+/* ランキング：検索した学校が載っていないとき、戦績へ案内する */
+.ranking-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; border-bottom: 1px solid var(--line); padding: 12px 0; color: var(--muted); font-size: 0.88rem; }
+.text-link { border: 0; padding: 5px 0; background: none; color: var(--ink); font: inherit; font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: #BFC6BF; text-underline-offset: 4px; }
+.text-link:hover { text-decoration-color: var(--ink); }
+
+tbody tr:last-child th { border-bottom: 0; }
+
+/* シミュレーター：左右に2校、結果は確率の帯と表 */
+.sim-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 40px; }
+.sim-side { min-width: 0; min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.sim-side legend { margin-bottom: 6px; padding: 0; font-size: 0.84rem; font-weight: 700; }
+.sim-rating, .sim-type { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.84rem; white-space: nowrap; }
+.sim-rating { margin-top: 8px; }
+.sim-rating input { width: 7.5em; font-variant-numeric: tabular-nums; }
+.sim-type select { width: auto; }
+.sim-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 16px; }
+.sim-picker-note { flex: 1 1 320px; margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.6; }
+.sim-result { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.sim-result > .muted { margin: 0; }
+.sim-result-title { margin: 0 0 4px; font-size: 1rem; }
+.sim-chance { display: flex; justify-content: space-between; gap: 16px; }
+.sim-chance p { display: grid; margin: 0; }
+.sim-chance p:last-child { text-align: right; }
+.sim-chance strong { font-family: var(--serif); font-size: 1.9rem; line-height: 1.25; }
+.sim-bar { display: flex; gap: 2px; height: 14px; margin: 6px 0 24px; }
+.sim-bar i { flex: 1 1 0; min-width: 0; background: var(--cmp); }
+.sim-bar i:first-child { border-radius: 4px 0 0 4px; }
+.sim-bar i:last-child { border-radius: 0 4px 4px 0; }
+.sim-table th, .sim-table td { padding: 9px 14px 9px 0; white-space: normal; font-variant-numeric: tabular-nums; }
+.sim-table tbody th { border-bottom-color: var(--line); color: var(--ink); font-size: 0.88rem; }
+.sim-table td strong { font-weight: 700; }
+
+@media (max-width: 900px) {
+  /* この幅から .section-head が縦並びになる。横並び用の flex の幅指定は高さになってしまうので外す */
+  .school-finder { flex: none; width: 100%; max-width: 560px; }
 }
 @media (max-width: 640px) {
-  .rank-compare-date-range label { flex: 0 0 auto; }
+  /* 上のメニューは、5項目が画面の幅に収まるように詰める */
+  .nav { justify-content: space-between; gap: 6px 8px; padding: 0 0 4px; font-size: 0.8rem; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { padding: 4px 0; }
+
+  /* 長い見出し（都道府県の割合推移）は、画面の幅で折り返す */
+  .section-head h2 { white-space: normal; }
+
+  /* 学校詳細：校名とレーティングを左右に並べる */
+  .school-finder { max-width: none; }
+  .profile-top { flex-direction: row; gap: 14px; }
+  .profile-top > :first-child { flex: 1 1 0; min-width: 0; }
+  .rating-big { flex: 0 0 auto; text-align: right; }
+  .stats-row > div:nth-last-child(-n+2) { border-bottom: 0; }
+  .recent-matches-scroll { max-height: 520px; }
+  #schools .matches-head { flex-wrap: nowrap; }
+  #matchYearFilter { flex: 0 1 auto; width: auto; }
+  #historyRange, #rankCompareRange { display: flex; flex-wrap: nowrap; }
+  .range-btn { flex: 1 1 auto; min-height: 36px; padding: 4px 6px; white-space: nowrap; }
+
+  #ranking { padding-top: 24px; }
+  #ranking .controls { gap: 8px; }
+  #ranking #searchInput { flex: 1 1 0; }
+  .ranking-date-filter { flex-direction: row; }
+  .ranking-date-filter label { flex: 1 1 auto; width: auto; }
+  .ranking-date-filter .btn { flex: 0 0 auto; width: auto; }
+
+  .rank-school-chip small { display: none; }
+  .rank-compare-toolbar { align-items: stretch; flex-direction: column; gap: 10px; }
+  .rank-compare-date-range { flex-wrap: nowrap; }
+  .rank-compare-date-range input[type="date"] { flex: 1 1 0; width: 100%; min-width: 0; }
+  .rank-compare-table .table-card table { width: max-content; min-width: 100%; }
+
+  .sim-sides { grid-template-columns: 1fr; }
+  .sim-type { flex: 1 1 100%; min-width: 0; }
+  .sim-type select { flex: 1 1 auto; min-width: 0; }
+  .sim-result .table-card table, .year-records .table-card table { min-width: 0; }
+  .sim-table th, .sim-table td { padding-right: 8px; }
+  .sim-table td strong, .sim-table td span { display: block; }
 }

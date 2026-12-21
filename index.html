@@ -33,8 +33,8 @@
   <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261219-2" />
-  <link rel="stylesheet" href="theme.css?v=20261219-2" />
+  <link rel="stylesheet" href="styles.css?v=20261222-1" />
+  <link rel="stylesheet" href="theme.css?v=20261222-1" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -54,10 +54,10 @@
         <a href="./" class="brand" title="サイトを更新してトップへ戻る">高校野球レーティング</a>
       </div>
       <nav class="nav" aria-label="メインナビゲーション">
-        <a href="#ranking" data-public-feature-nav="ranking">全国ランキング</a>
+        <a href="#ranking" data-public-feature-nav="ranking">ランキング</a>
         <a href="#prefectures" data-public-feature-nav="prefectures">都道府県比較</a>
         <a href="#schools" data-public-feature-nav="school_details">学校詳細</a>
-        <a href="#rank-compare" data-public-feature-nav="rank_compare">順位推移比較</a>
+        <a href="#rank-compare" data-public-feature-nav="rank_compare">順位推移</a>
         <a href="#simulator" data-public-feature-nav="simulator">シミュレーター</a>
         <a href="#method" data-public-feature-nav="methodology">計算方法</a>
       </nav>
@@ -73,8 +73,8 @@
         <div class="hero-meta">
           <nav class="hero-links" aria-label="ほかのページ">
             <a id="heroSenbatsuLink" href="senbatsu/">地区別上位校（センバツの参考）</a>
+            <a href="records/">歴代最高・番狂わせの記録</a>
             <a href="prefectures/">都道府県別ランキング</a>
-            <a href="#method">計算方法</a>
           </nav>
           <p class="hero-status">収録試合 <strong id="dataStatus">接続中…</strong></p>
         </div>
@@ -83,7 +83,7 @@
 
     <section class="notice wrap public-notice">
       <strong>本サイトは非公式のデータ分析サイトです。</strong>
-      高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは登録した試合結果をもとに独自に計算したもので、公式な評価・順位を示すものではありません。
+      高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは独自の計算値で、公式な評価・順位ではありません。
     </section>
 
     <section id="setupNotice" class="setup-notice wrap hidden" aria-live="polite"></section>
@@ -153,6 +153,8 @@
           <tbody id="rankingBody"></tbody>
         </table>
       </div>
+      <!-- 検索した学校がランキング（1500以上）に載っていないとき、戦績へ案内する（app.js の renderRankingOthers） -->
+      <div id="rankingOthers" class="ranking-others hidden" aria-live="polite"></div>
       <div class="ranking-pagination" aria-label="ランキングページ送り">
         <button id="rankingPrev" class="btn secondary small" type="button">前へ</button>
         <div id="rankingPageNumbers" class="ranking-page-numbers" aria-label="ページ番号"></div>
@@ -211,34 +213,26 @@
     </section>
 
     <section id="schools" class="section wrap" data-public-feature="school_details">
-      <div class="section-head">
+      <div class="section-head schools-head">
         <div>
           <p class="eyebrow">SCHOOL PROFILE</p>
           <div class="title-with-public-toggle"><h2>学校詳細</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_school_details" /><span>一般公開</span></label></div>
         </div>
-        <div class="school-picker-stack">
-          <div class="school-picker-label">学校を探す <span>レーティング1500以上の学校</span></div>
-          <div class="school-picker">
-            <div class="school-search-wrap">
-              <input id="schoolSearch" type="search" placeholder="学校名をキーワード検索" aria-label="レーティング1500以上の学校を検索" autocomplete="off" />
-              <div id="schoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
-            </div>
-            <select id="schoolSelect" aria-label="レーティング1500以上の学校を一覧から選択"></select>
+        <div class="school-finder">
+          <label class="school-finder-label" for="schoolSearch">学校を探す</label>
+          <div class="school-search-wrap">
+            <input id="schoolSearch" type="search" placeholder="学校名・都道府県で検索（例：横浜）" autocomplete="off" />
+            <div id="schoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
           </div>
-          <div id="recordSearchBlock" data-public-subfeature="record_search"><div class="school-picker-label record-search-label title-with-public-toggle">
-            <span>戦績を探す <span>1500未満の学校も含め、全校の試合結果を見られます</span></span>
-            <label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_record_search" /><span>一般公開</span></label>
-          </div>
-          <div class="school-search-wrap record-school-search-wrap">
-            <input id="recordSchoolSearch" type="search" placeholder="学校名・都道府県で検索" aria-label="全校の戦績を検索" autocomplete="off" />
-            <div id="recordSchoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
-          </div></div>
+          <!-- 1500未満の学校も検索できるかどうかは、運営者が切り替えられる（public_record_search） -->
+          <p class="school-finder-note" data-public-subfeature="record_search">全校を検索できます。レーティング1500未満の学校は、戦績だけを表示します。</p>
+          <label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_record_search" /><span>1500未満の学校の検索を一般公開</span></label>
         </div>
       </div>
 
       <p id="schoolNotFound" class="school-not-found hidden" role="status"></p>
 
-      <div class="school-layout">
+      <div id="schoolLayout" class="school-layout">
         <article class="profile-card">
           <div class="profile-top">
             <div>
@@ -253,12 +247,16 @@
             </div>
           </div>
 
+          <!-- レーティング1500未満の学校では、順位や推移の代わりにこの説明を出す -->
+          <p class="record-only-note">レーティング1500未満の学校は、レーティングと順位を公開していません。戦績は見られます。</p>
+
           <div class="stats-row">
             <div><span>全国順位</span><strong id="schoolRank">—</strong></div>
             <div><span id="schoolPrefRankLabel">県内順位</span><strong id="schoolPrefRank">—</strong></div>
             <div><span>前試合比</span><strong id="schoolDelta">—</strong></div>
             <div><span>直近5試合</span><strong id="schoolForm">—</strong></div>
           </div>
+          <div id="schoolYearRecords" class="year-records"></div>
 
           <div id="ratingHistoryBlock" class="history-wrap" data-public-subfeature="rating_history">
             <div class="history-head">
@@ -267,16 +265,18 @@
                 <button class="range-btn active" type="button" data-years="1">1年</button>
                 <button class="range-btn" type="button" data-years="3">3年</button>
                 <button class="range-btn" type="button" data-years="5">5年</button>
-                <button class="range-btn" type="button" data-years="newteam">新体制以降</button>
+                <button class="range-btn" type="button" data-years="newteam">新チーム以降</button>
                 <button class="range-btn" type="button" data-years="all">全期間</button>
               </div>
             </div>
             <div id="historyRangeStatus" class="history-range-status" aria-live="polite"></div>
+            <svg id="historyChart" class="scrub-chart" viewBox="0 0 720 240" role="img" tabindex="0" aria-label="レーティング推移グラフ。左右の矢印キーで試合ごとの値を読めます"></svg>
+            <div id="historyTooltip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
             <div class="history-chart-legend" aria-label="レーティング推移の凡例">
-              <span><i class="history-legend-normal" aria-hidden="true"></i>通常の試合</span>
-              <span><i class="history-legend-regression" aria-hidden="true"></i>新チーム移行（夏最終戦後の平均回帰）</span>
+              <span><i class="history-legend-normal" aria-hidden="true"></i>試合</span>
+              <span><i class="history-legend-regression" aria-hidden="true"></i>新チームへの移行（1500に近づける調整）</span>
+              <span class="history-chart-hint">グラフをなぞると、試合ごとの値が出ます</span>
             </div>
-            <svg id="historyChart" viewBox="0 0 720 240" role="img" aria-label="レーティング推移グラフ"></svg>
           </div>
         </article>
 
@@ -287,7 +287,7 @@
               <option value="">全期間</option>
             </select>
           </div>
-          <div id="recentMatches" class="recent-matches-scroll" tabindex="0" aria-label="戦績一覧。最大5試合分の高さでスクロールできます"></div>
+          <div id="recentMatches" class="recent-matches-scroll" tabindex="0" aria-label="戦績一覧。枠の中をスクロールできます"></div>
 
           <div id="publicCorrectionProposal" class="public-correction-proposal" data-public-subfeature="correction_proposals">
             <!-- 送るときだけ開く。開くまでは見出し1行だけにして、戦績の下を短くする -->
@@ -357,39 +357,43 @@
         <div class="section-head">
           <div>
             <p class="eyebrow">RANK HISTORY</p>
-            <div class="title-with-public-toggle"><h2>順位推移を比較</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_rank_compare" /><span>一般公開</span></label></div>
+            <div class="title-with-public-toggle"><h2>順位推移の比較</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_rank_compare" /><span>一般公開</span></label></div>
           </div>
-          <p class="section-copy">学校名を検索して最大10校を追加し、月ごとの全国順位の変動を比較します。レーティング1500以上の学校を検索できます。</p>
+          <p class="section-copy">選んだ学校（最大10校）の全国順位を、月ごとに比べます。レーティング1500以上の学校から選べます。</p>
         </div>
 
         <div class="rank-compare-card is-empty">
           <div class="rank-compare-search-row">
             <div class="school-search-wrap rank-compare-search-wrap">
-              <input id="rankCompareSearch" type="search" placeholder="学校名・地域名を入力して検索" aria-label="順位比較する学校を検索" autocomplete="off" />
+              <input id="rankCompareSearch" type="search" placeholder="学校名・地域名で検索して追加" aria-label="順位を比べる学校を検索" autocomplete="off" />
               <div id="rankCompareSearchResults" class="school-search-results hidden" aria-live="polite"></div>
             </div>
             <button id="rankCompareAddTop" class="btn secondary small" type="button">全国上位5校を追加</button>
-            <span class="muted">最大10校まで追加できます</span>
           </div>
+          <!-- 選んだ学校の一覧が、グラフの凡例を兼ねる -->
           <div id="rankCompareSelected" class="rank-compare-selected" aria-live="polite"></div>
           <div class="rank-compare-toolbar">
-            <div class="rank-compare-date-range" aria-label="順位推移表示期間">
-              <label>開始日
-                <input id="rankCompareStartDate" type="date" />
-              </label>
-              <span class="rank-date-separator">〜</span>
-              <label>終了日
-                <input id="rankCompareEndDate" type="date" />
-              </label>
-              <button id="rankCompareAllRange" class="btn secondary small" type="button">全期間</button>
+            <div id="rankCompareRange" class="range-buttons" role="group" aria-label="順位推移の表示期間">
+              <button class="range-btn" type="button" data-range="1">1年</button>
+              <button class="range-btn active" type="button" data-range="3">3年</button>
+              <button class="range-btn" type="button" data-range="5">5年</button>
+              <button class="range-btn" type="button" data-range="all">全期間</button>
             </div>
-            <span id="rankCompareStatus" class="history-range-status"></span>
+            <div class="rank-compare-date-range" role="group" aria-label="順位推移の期間を日付で指定">
+              <input id="rankCompareStartDate" type="date" aria-label="開始日" />
+              <span class="rank-date-separator">〜</span>
+              <input id="rankCompareEndDate" type="date" aria-label="終了日" />
+            </div>
           </div>
-          <div class="rank-chart-scroll">
-            <svg id="rankCompareChart" viewBox="0 0 900 360" role="img" aria-label="学校別の順位推移比較チャート"></svg>
+          <p id="rankCompareStatus" class="history-range-status" aria-live="polite"></p>
+          <div class="rank-chart-box">
+            <svg id="rankCompareChart" class="scrub-chart" viewBox="0 0 900 360" role="img" tabindex="0" aria-label="学校別の順位推移グラフ。左右の矢印キーで月ごとの順位を読めます"></svg>
           </div>
-          <div id="rankCompareTooltip" class="rank-chart-tooltip hidden" role="status" aria-live="polite"></div>
-          <div id="rankCompareLegend" class="rank-compare-legend"></div>
+          <div id="rankCompareTooltip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
+          <details id="rankCompareTableDetails" class="rank-compare-table">
+            <summary>順位を表で見る</summary>
+            <div class="table-card"><table id="rankCompareTable"></table></div>
+          </details>
         </div>
       </div>
     </section>
@@ -402,41 +406,34 @@
             <div class="title-with-public-toggle"><h2>試合シミュレーター</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_simulator" /><span>一般公開</span></label></div>
           </div>
           <p class="section-copy">
-            2校のレーティングから勝つ確率の目安と、勝ち・引き分け・負けそれぞれの場合のレーティングの増減を計算します。
+            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。
           </p>
         </div>
 
         <div class="sim-card">
-          <div class="sim-grid sim-pickers">
-            <div class="sim-picker">
-              <label for="simSchoolA">学校Aを学校名から選ぶ</label>
+          <div class="sim-sides">
+            <fieldset class="sim-side">
+              <legend>学校A</legend>
               <div class="school-search-wrap">
-                <input id="simSchoolA" type="search" placeholder="学校名で検索（例：横浜）" autocomplete="off" />
+                <input id="simSchoolA" type="search" placeholder="学校名で検索（例：横浜）" aria-label="学校Aを学校名で検索" autocomplete="off" />
                 <div id="simSchoolAResults" class="school-search-results hidden" aria-live="polite"></div>
               </div>
-            </div>
-            <div class="sim-picker">
-              <label for="simSchoolB">学校Bを学校名から選ぶ</label>
+              <label class="sim-rating">レーティング <input id="ratingA" type="number" value="1800" min="500" max="3000" step="0.1" inputmode="decimal" /></label>
+            </fieldset>
+            <fieldset class="sim-side">
+              <legend>学校B</legend>
               <div class="school-search-wrap">
-                <input id="simSchoolB" type="search" placeholder="学校名で検索" autocomplete="off" />
+                <input id="simSchoolB" type="search" placeholder="学校名で検索" aria-label="学校Bを学校名で検索" autocomplete="off" />
                 <div id="simSchoolBResults" class="school-search-results hidden" aria-live="polite"></div>
               </div>
-            </div>
-            <p class="sim-picker-note">選ぶと、その学校の現在のレーティングが入ります（レーティング1500以上の学校）。数値を直接入力することもできます。</p>
+              <label class="sim-rating">レーティング <input id="ratingB" type="number" value="1700" min="500" max="3000" step="0.1" inputmode="decimal" /></label>
+            </fieldset>
           </div>
-          <div class="sim-grid">
-            <label>
-              学校Aのレーティング
-              <input id="ratingA" type="number" value="1800" min="500" max="3000" step="0.1" />
-            </label>
-            <label>
-              学校Bのレーティング
-              <input id="ratingB" type="number" value="1700" min="500" max="3000" step="0.1" />
-            </label>
-            <label>
-              大会の種類
+          <div class="sim-options">
+            <label class="sim-type">大会
               <select id="kValue" aria-label="大会の種類"><option value="25" data-type="summer_qualifier" selected>夏の甲子園予選</option></select>
             </label>
+            <p class="sim-picker-note">学校を選ぶと現在のレーティングが入ります（1500以上の学校）。数値を書き換えて試すこともできます。</p>
           </div>
           <div id="simResult" class="sim-result"></div>
           <div id="simHeadToHead" class="sim-h2h hidden" aria-live="polite"></div>
@@ -480,7 +477,7 @@
 
           <article class="method-card">
             <h3>5. 掲載の基準</h3>
-            <p>全国ランキングと学校詳細のレーティングは、1500以上の学校を掲載しています。1500未満の学校も「戦績を探す」から試合結果を確認できます。</p>
+            <p>全国ランキングと学校詳細のレーティングは、1500以上の学校を掲載しています。1500未満の学校も、学校詳細の「学校を探す」から試合結果を確認できます。</p>
           </article>
 
           <article class="method-card">
@@ -920,6 +917,7 @@
       <div class="footer-links">
         <a href="prefectures/">都道府県別</a>
         <a href="senbatsu/">地区別上位校</a>
+        <a href="records/">記録</a>
         <a href="#method">計算方法</a>
         <a href="#about">このサイトについて</a>
         <a href="https://x.com/kokoyakyurating" target="_blank" rel="noopener">X（@kokoyakyurating）</a>
@@ -930,8 +928,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
-  <script src="rating-core.js?v=20261218-1"></script>
-  <script src="app.js?v=20261219-2"></script>
+  <script src="rating-core.js?v=20261222-1"></script>
+  <script src="app.js?v=20261222-1"></script>
   <script src="league.js?v=20261211-47"></script>
 </body>
 </html>
