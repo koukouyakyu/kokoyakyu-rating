@@ -600,7 +600,7 @@
           <div class="panel-head">
             <div>
               <h3>高速表示キャッシュ</h3>
-              <p class="muted">一般閲覧では5万件超の全試合を毎回ダウンロードせず、ここで作成した最新のレーティングだけを読み込みます。CSVをインポートした後は、このボタンでキャッシュを更新してください。</p>
+              <p class="muted">一般閲覧では5万件超の全試合を毎回ダウンロードせず、ここで作成した最新のレーティングだけを読み込みます。CSVをインポートした後や、データベースで学校名・大会名の辞書を直接変更した後は、このボタンで更新してください（試合も辞書も最新のものを読み直します）。</p>
             </div>
             <button id="ratingCacheRebuildButton" class="btn primary" type="button">全試合から再計算して更新</button>
           </div>
@@ -929,7 +929,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
   <script src="rating-core.js?v=20261222-2"></script>
-  <script src="app.js?v=20261222-2"></script>
+  <script src="app.js?v=20261222-3"></script>
   <script src="league.js?v=20261211-47"></script>
 </body>
 </html>
