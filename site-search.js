@@ -40,10 +40,14 @@
     const RC = window.KokoyakyuRatingCore, at = Object.fromEntries(data.columns.map((c, i) => [c, i])), settings = data.settings || {};
     // 1500未満の学校は、運営者が検索を公開しているときだけ候補に出す（トップページの「学校を探す」と同じ）
     const showAll = settings.public_record_search !== false && settings.public_school_details !== false;
-    schools = data.rows.map(r => {
+    const all = data.rows.map(r => {
+      const name = String(r[at.school_name] ?? '').trim(), pref = RC.canonicalPref(r[at.prefecture]);
       const rank = Number(r[at.public_rank]) || 0, listed = rank > 0 && Number(r[at.rating]) >= PUBLIC_MIN;
-      return { name: String(r[at.school_name] ?? '').trim(), pref: RC.canonicalPref(r[at.prefecture]), rank: listed ? rank : 0, joint: Boolean(r[at.is_joint]) };
-    }).filter(s => showAll || (s.rank && !s.joint));
+      return { key: RC.schoolKey(name, pref), name, pref, rank: listed ? rank : 0, joint: Boolean(r[at.is_joint]) };
+    });
+    // 旧校名・別表記（[行番号, 名前, …]）でも探せるようにする
+    RC.setSearchAliases?.(new Map((data.aliases || []).filter(([i]) => all[i]).map(([i, ...names]) => [all[i].key, names])));
+    schools = all.filter(s => showAll || (s.rank && !s.joint));
   }
   function load() {
     loading = loading || loadSchools().catch(e => { console.error('学校の一覧を読み込めませんでした', e); loading = null; hide(); });
@@ -63,9 +67,11 @@
       await load();
       if (!schools || input.value.trim() !== q) return;
     }
-    const hits = window.KokoyakyuRatingCore.searchSchools(schools, q);
+    const RC = window.KokoyakyuRatingCore, hits = RC.searchSchools(schools, q);
+    // 学校名ではなく旧校名・別表記で見つかった学校には、その名前を添える
+    const aliasNote = s => { const alias = RC.matchedSearchAlias?.(s, q); return alias ? ` <small class="alias-note">別名：${esc(alias)}</small>` : ''; };
     box.innerHTML = hits.length
-      ? hits.slice(0, MAX_HITS).map(s => `<a class="school-search-item" href="${esc(hrefOf(s))}"><strong>${esc(s.name)}</strong><span>${esc(s.pref)} · ${s.rank ? `全国${s.rank}位` : '戦績のみ'}</span></a>`).join('')
+      ? hits.slice(0, MAX_HITS).map(s => `<a class="school-search-item" href="${esc(hrefOf(s))}"><strong>${esc(s.name)}${aliasNote(s)}</strong><span>${esc(s.pref)} · ${s.rank ? `全国${s.rank}位` : '戦績のみ'}</span></a>`).join('')
         + (hits.length > MAX_HITS ? `<div class="school-search-empty">ほか${(hits.length - MAX_HITS).toLocaleString('ja-JP')}校。学校名を続けて入力すると絞り込めます。</div>` : '')
       : '<div class="school-search-empty">該当する学校がありません。学校名の一部だけで探してみてください。</div>';
     box.classList.remove('hidden');

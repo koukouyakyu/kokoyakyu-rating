@@ -444,6 +444,33 @@
     return best;
   }
   function schoolNameSearchTier(name,query){return searchFormsTier(schoolSearchForms(name),schoolSearchForms(query));}
+  // 旧校名・別表記（学校名の辞書に登録した名前。「神戸村野工」→ 彩星工科 など）でも、いまの学校を探せるようにする。
+  // 学校の一覧を読み込んだ側（app.js・site-search.js）が「学校キー → 名前の一覧」を登録する
+  let searchAliases=new Map();
+  function setSearchAliases(map){searchAliases=map;}
+  // 辞書から登録用の一覧を作る。字体や略し方が違うだけで、学校名のままでも一致するものは除く
+  function buildSearchAliases(masters,variants){
+    const targets=new Map(),map=new Map();
+    const add=(target,name)=>{
+      const alias=String(name??'').trim();if(!target?.display_name||!alias)return;
+      const key=schoolKey(target.display_name,target.prefecture),names=map.get(key)||[];
+      if([target.display_name,...names].some(n=>schoolNameSearchTier(n,alias)===0))return;
+      map.set(key,[...names,alias]);
+    };
+    for(const m of masters||[]){const target=schoolTargetFromMaster(m);targets.set(String(m.id),target);add(target,m.official_name);}
+    for(const v of variants||[])add(targets.get(String(v.school_id??'')),v.name);
+    return map;
+  }
+  // 学校の旧校名・別表記のうち、検索語にいちばん近いもの（[近さ, 名前]。無ければ [3, '']）
+  const NO_ALIAS=[3,''];
+  function nearestAlias(school,forms){
+    const names=searchAliases.get(school.key);if(!names)return NO_ALIAS;
+    return names.reduce((best,name)=>{const tier=searchFormsTier(schoolSearchForms(name),forms);return tier<best[0]?[tier,name]:best;},NO_ALIAS);
+  }
+  // 学校名と旧校名・別表記を合わせた近さ。旧校名・別表記は、同じ近さの学校名より後に並ぶよう 0.5 足す
+  function nameOrAliasTier(school,forms){return Math.min(searchFormsTier(schoolSearchForms(school.name),forms),nearestAlias(school,forms)[0]+.5);}
+  // 学校と名前（検索語の全体）の近さ。0＝学校名と一致、0.5＝旧校名・別表記と一致、1以上＝一致しない
+  function schoolSearchTier(school,query){return nameOrAliasTier(school,schoolSearchForms(query));}
   // 検索語を、学校ごとに比べやすい形にしておく。空白で区切ると、すべてに当てはまる学校だけになる（「横浜 神奈川」など）
   function compileSchoolSearch(q){
     return normalizeSearchText(q).split(' ').filter(Boolean).map(term=>{
@@ -454,35 +481,47 @@
       return {term,forms:schoolSearchForms(term),prefBase:/^(.{2,3})[都府県]$/.exec(term)?.[1]||'',regionPrefs};
     });
   }
-  function matchesSearchTerm(school,t){
-    const pref=String(school.pref??'');
-    if(searchFormsTier(schoolSearchForms(school.name),t.forms)<3||pref.includes(t.term)||pref===t.prefBase||t.regionPrefs.has(pref))return true;
-    for(const area of school.areas||[])if(String(area).includes(t.term))return true;
-    return false;
+  // 学校と検索語1つの近さ。3未満＝学校名か旧校名・別表記が当てはまった、3＝都道府県・地域だけが当てはまった、4＝当てはまらない
+  // 都道府県・地域の名前で探したときは、旧校名・別表記を見ない（「京都」で、旧表記が「京都海洋」の学校を先に並べない）
+  function searchTermTier(school,t,withAliases=true){
+    const own=searchFormsTier(schoolSearchForms(school.name),t.forms),pref=String(school.pref??'');
+    if(pref.includes(t.term)||pref===t.prefBase||t.regionPrefs.has(pref))return own;
+    for(const area of school.areas||[])if(String(area).includes(t.term))return own;
+    const tier=withAliases?nameOrAliasTier(school,t.forms):own;
+    return tier<3?tier:4;
   }
-  // school は { name, pref, areas }。学校名・都道府県・地域のどれかに当てはまるか（検索語が空なら true）
-  function schoolMatchesSearch(school,q){return compileSchoolSearch(q).every(t=>matchesSearchTerm(school,t));}
+  // school は { key, name, pref, areas }。学校名（旧校名・別表記を含む）・都道府県・地域のどれかに当てはまるか（検索語が空なら true）
+  function schoolMatchesSearch(school,q){return compileSchoolSearch(q).every(t=>searchTermTier(school,t)<4);}
   // そのままでは見つからないとき、「横浜高」の「高」や「神奈川県立〇〇」の「神奈川県立」を外して探し直す。見つからなければ null
+  // 旧校名・別表記は、学校名ではどの形でも見つからないときだけ見る（「池田高」を、「池田高校辻校」に当てずに「池田」で探す）
   function resolveSchoolQuery(list,q){
     const base=normalizeSearchText(q),noHigh=v=>v.replace(/(?:高等学校|高校|高)$/,''),noFounder=v=>v.replace(/^.{0,4}?[都道府県市区町村私]立/,'');
-    for(const query of new Set([base,noHigh(base),noFounder(base),noFounder(noHigh(base))])){
-      if(!query)continue;
-      const terms=compileSchoolSearch(query);
-      if(list.some(s=>terms.every(t=>matchesSearchTerm(s,t))))return query;
+    const queries=[...new Set([base,noHigh(base),noFounder(base),noFounder(noHigh(base))])].filter(Boolean).map(query=>[query,compileSchoolSearch(query)]);
+    for(const withAliases of [false,true])for(const [query,terms] of queries){
+      if(list.some(s=>terms.every(t=>searchTermTier(s,t,withAliases)<4)))return query;
     }
     return null;
   }
-  // 検索結果。学校名が一致 → 先頭が一致 → 含む → 都道府県・地域で一致の順（同じ段の中は list の並びのまま）
+  // 検索結果。学校名が一致 → 先頭が一致 → 含む → 都道府県・地域で一致の順（同じ段の中は、学校名 → 旧校名・別表記の順で、あとは list の並びのまま）
   // nameOnly：都道府県・地域だけで当てはまった学校を除く
   function searchSchools(list,q,nameOnly=false){
     const query=resolveSchoolQuery(list,q);if(!query)return [];
     const terms=compileSchoolSearch(query),hits=[];
+    // 「高」や「〇〇立」を外して探すときも、外す前の検索語が旧校名・別表記と一致する学校は先頭に出す（「市立高津」→ 高津（神奈川））
+    const full=query===normalizeSearchText(q)?null:schoolSearchForms(q);
     list.forEach((s,i)=>{
-      if(!terms.every(t=>matchesSearchTerm(s,t)))return;
-      const forms=schoolSearchForms(s.name),tier=Math.min(...terms.map(t=>searchFormsTier(forms,t.forms)));
+      let tier=3;
+      for(const t of terms){const near=searchTermTier(s,t);if(near>3)return;if(near<tier)tier=near;}
+      if(full&&nameOrAliasTier(s,full)<1)tier=-1;
       if(tier<3||!nameOnly)hits.push([tier,i,s]);
     });
     return hits.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+  }
+  // 検索結果に添える名前（「彩星工科 別名：神戸村野工」）。学校名ではなく旧校名・別表記で見つかった学校のときだけ返す
+  function matchedSearchAlias(school,q){
+    const query=searchAliases.has(school.key)?resolveSchoolQuery([school],q):null;if(!query)return '';
+    const byAlias=compileSchoolSearch(query).find(t=>searchTermTier(school,t,false)>3);
+    return byAlias?nearestAlias(school,byAlias.forms)[1]:'';
   }
 
   const api = Object.freeze({
@@ -494,7 +533,7 @@
     normalizeMatch, compareMatches, buildRatings,
     hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail,
     MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches,
-    REGION_PREFS, schoolNameSearchTier, schoolMatchesSearch, resolveSchoolQuery, searchSchools
+    REGION_PREFS, setSearchAliases, buildSearchAliases, schoolSearchTier, schoolMatchesSearch, resolveSchoolQuery, searchSchools, matchedSearchAlias
   });
   root.KokoyakyuRatingCore = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;

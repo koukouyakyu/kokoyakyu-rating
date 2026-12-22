@@ -6,7 +6,7 @@
 //
 // 生成するもの
 //   index.html                     … トップページ（ランキング上位20校と集計値を書き込み、JavaScript を待たずに表示できるようにする）
-//   data/ratings.json              … トップページのランキング用のレーティング一覧（集計の時点・公開設定・K値も入れる）
+//   data/ratings.json              … トップページのランキング用のレーティング一覧（集計の時点・公開設定・K値と、検索用の旧校名・別表記も入れる）
 //   data/schools/<ID>.json         … 学校ごとの全試合とレーティング推移（学校詳細をすぐ表示するため。ID は rating-core.js の schoolDetailPath）
 //   data/matches-compact.json      … 順位推移・過去のランキングなど用の全試合データ（rating-core.js の packMatches の形式。matches-meta.json は照合用）
 //   data/match-ids.json            … 全試合データと同じ並びの試合ID（修正提案を送るときだけ読む）
@@ -426,13 +426,18 @@ function buildSite(data, log = console.log, options = {}) {
   const round4 = v => (v === null || v === undefined || v === '') ? null : Math.round(Number(v) * 1e4) / 1e4;
   const keyDerivable = ratings.every(r => RC.schoolKey(String(r.school_name || '').trim(), canonicalPref(r.prefecture)) === r.school_key);
   const ratingColumns = keyDerivable ? RATING_COLUMNS.filter(c => c !== 'school_key') : RATING_COLUMNS;
+  //     旧校名・別表記でも探せるように、学校名の辞書の名前を [行番号, 名前, …] で付ける（検索でだけ使う）
+  const aliasMap = RC.buildSearchAliases(data.masters, data.variants);
+  const searchAliases = ratings.flatMap((r, i) => { const names = aliasMap.get(RC.schoolKey(String(r.school_name || '').trim(), canonicalPref(r.prefecture))); return names ? [[i, ...names]] : []; });
   files.set('data/ratings.json', JSON.stringify({
     built_at: builtAt, school_count: ratings.length,
     meta: meta ? Object.fromEntries(META_COLUMNS.map(c => [c, meta[c] ?? null])) : null,
     settings: publicSettings, k_settings: (data.kRows || []).map(r => ({ type: r.type, k: r.k })),
     columns: ratingColumns,
     rows: ratings.map(r => ratingColumns.map(c => (c === 'rating' || c === 'last_delta') ? round4(r[c]) : (r[c] ?? null))),
+    aliases: searchAliases,
   }));
+  log(`検索用の旧校名・別表記：${searchAliases.length}校 ${searchAliases.reduce((n, a) => n + a.length - 1, 0)}件`);
   // 地区別上位校の対象の秋（秋の大会の試合がある最後の年）。トップページのリンクと地区別上位校のページで使う
   const senbatsuSeason = matches.reduce((y, m) => AUTUMN_TYPES.has(m.tournament_type) ? Math.max(y, Number(String(m.date).slice(0, 4)) || 0) : y, 0);
   if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest, senbatsuSeason }, log));
