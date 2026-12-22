@@ -893,6 +893,14 @@ footer {
   font-size: 0.78rem;
 }
 
+/* 旧校名・別表記で見つかった学校に添える名前 */
+.alias-note {
+  display: inline-block; /* 狭い画面では、名前の途中ではなく「別名：」の前で折り返す */
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
 .school-search-empty {
   padding: 14px;
   color: var(--muted);
