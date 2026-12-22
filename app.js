@@ -351,16 +351,16 @@
     if(!state.client)return false;
     if(!state.dictionaryPromise){
       state.dictionaryPromise=(async()=>{
-        let tournamentOk=true;
-        const tasks=[loadSchoolAliases()];
-        if(state.session?.user)tasks.push(loadTournamentAliases().then(()=>{tournamentOk=state.tournamentAliasesAvailable!==false;}));
+        let schoolOk=false,tournamentOk=true;
+        const tasks=[loadSchoolAliases().then(ok=>{schoolOk=ok;})];
+        if(state.session?.user)tasks.push(loadTournamentAliases().then(ok=>{tournamentOk=ok!==false;}));
         else tasks.push((async()=>{
           const {data,error}=await state.client.from('tournament_aliases').select('id,year,name_1,name_2,name_3,name_4,name_5,name_6,canonical_name');
           if(!error){state.tournamentAliases=data||[];rebuildTournamentAliasMap();}
           else{tournamentOk=false;console.warn('tournament_aliases unavailable:',error.message);}
         })());
         await Promise.all(tasks);
-        return Boolean(state.aliasesAvailable)&&tournamentOk;
+        return schoolOk&&tournamentOk;
       })().catch(e=>{console.warn('名称辞書の読み込みに失敗しました',e);return false;});
     }
     const ok=await state.dictionaryPromise;
@@ -376,6 +376,8 @@
       }
       state.fullMatchesLoaded=false;
       state.fullMatchesPromise=null;
+      // 学校名・大会名の辞書も読み直す（データベースへ直接登録した名前を、ページを開き直さなくても計算に使えるようにする）
+      state.dictionaryPromise=null;
     }
     if(state.fullMatchesLoaded)return true;
     if(state.fullMatchesPromise)return state.fullMatchesPromise;
@@ -391,7 +393,12 @@
           const nowBuiltAt=state.cacheMeta?.built_at??null;if(nowBuiltAt===builtAt||Date.parse(nowBuiltAt)===Date.parse(builtAt))break;
         }
         // 公開中のレーティングは、辞書で表記の違いをまとめて計算している。辞書なしで計算すると同じ学校が別の学校に分かれ、公開中の値と食い違うため計算しない
-        if(!dictOk&&state.cacheMode){setDataStatus(cacheStatusLabel());showSetupNotice('学校名の辞書を読み込めなかったため、過去の日付のランキングや順位の推移などを計算できませんでした。時間をおいて、もう一度お試しください。');return false;}
+        // 運営者の計算結果は公開用に保存されるので、全試合を読み込んだ後の読み直しでも同じように計算しない
+        if(!dictOk&&(state.cacheMode||isAdmin())){
+          setDataStatus(cacheStatusLabel());
+          showSetupNotice(isAdmin()?'学校名・大会名の辞書を読み込めなかったため、計算を中止しました。公開中のレーティングは変わっていません。時間をおいて、もう一度お試しください。':'学校名の辞書を読み込めなかったため、過去の日付のランキングや順位の推移などを計算できませんでした。時間をおいて、もう一度お試しください。');
+          return false;
+        }
         state.matches=matches;state.missingTournamentTypeCount=matches.filter(m=>!m.tournament_type).length;
         const r=buildRatings(matches);state.schoolMap=r.map;state.schools=r.schools;state.ranking=r.publicSchools;state.prefs=buildPrefStats(r.schools);state.fullMatchesLoaded=true;state.cacheMode=false;state.ready=true;markMatchDataChanged();setDataStatus(`${matches.length.toLocaleString('ja-JP')}試合`);publishGlobalRatingSnapshot(r.schools);
         if(state.missingTournamentTypeCount)console.warn(`大会タグ未設定: ${state.missingTournamentTypeCount}試合。upgrade-tournament-tags.sql を実行してください。`);
@@ -429,15 +436,17 @@
   }
   async function rebuildRatingCache(){
     if(!state.session?.user)return;
-    if(els.ratingCacheAdminStatus)els.ratingCacheAdminStatus.textContent='全試合を読み込んでレーティングを再計算しています…';
-    // ここではメモリ上の古い試合データを再利用せず、Supabaseから必ず全件再取得する。
+    const status=els.ratingCacheAdminStatus;
+    if(status)status.textContent='全試合と学校名・大会名の辞書を読み込んで、レーティングを再計算しています…';
+    // ここではメモリ上の古い試合データや辞書を再利用せず、Supabaseから必ず全件再取得する。
     const ok=await ensureFullMatches('レーティング再計算用の全試合',true);
     if(ok)await persistRatingCache();
+    else if(status)status.textContent='再計算できませんでした。公開中のレーティングは変わっていません。時間をおいて、もう一度お試しください。';
   }
 
   function markMatchDataChanged(){state.rankSnapshotCache.clear();state.historicalRankingCache.clear();state.duplicateCacheDirty=true;state.matchSortCache=null;}
   function rebuildFromLocalMatches(deferSecondary=true){const r=buildRatings(state.matches);state.schoolMap=r.map;state.schools=r.schools;state.ranking=r.publicSchools;state.prefs=buildPrefStats(r.schools);state.missingTournamentTypeCount=state.matches.filter(m=>!m.tournament_type).length;state.fullMatchesLoaded=true;state.cacheMode=false;markMatchDataChanged();setDataStatus(`${state.matches.length.toLocaleString('ja-JP')}試合`);renderAll(deferSecondary);}
-  async function loadMatches(){state.fullMatchesLoaded=false;const ok=await ensureFullMatches('全試合');if(ok&&state.session?.user&&state.ratingCacheAvailable)await persistRatingCache({silent:true});return ok;}
+  async function loadMatches(){const ok=await ensureFullMatches('全試合',true);if(ok&&state.session?.user&&state.ratingCacheAvailable)await persistRatingCache({silent:true});return ok;}
   function setDataStatus(t){els.dataStatus.textContent=t;}
   function showSetupNotice(h){els.setupNotice.innerHTML=h;els.setupNotice.classList.remove('hidden');}
   function hideSetupNotice(){els.setupNotice.classList.add('hidden');els.setupNotice.innerHTML='';}
@@ -1712,10 +1721,22 @@
     }
     return {data:all,error:null};
   }
+  // 表そのものが無いときのエラー（通信の失敗などの一時的なエラーと区別する）
+  function isMissingTableError(e){return /^(PGRST205|42P01)$/.test(String(e?.code||''));}
+  // 学校名の辞書を読み込む。読み込めたら true を返す（読み込めないときと、表が無くて旧辞書を表示しているだけのときは false）
   async function loadSchoolAliases(){
-    if(!state.client)return;
+    if(!state.client)return false;
     const masterRes=await fetchAllRows('school_name_master','id,prefecture,official_name,display_name,created_at,updated_at',['prefecture','display_name','id']);
     const variantRes=await fetchAllRows('school_name_variants','id,school_id,prefecture,name,created_at,updated_at',['prefecture','id']);
+    // 読み込めなかったときは、空の辞書や旧辞書に切り替えず、読み込み済みの辞書を残す（同じ学校が別の学校に分かれた計算結果を保存しないため）
+    // 旧辞書（school_aliases）を表示するのは、まだ辞書を読み込んでいなくて、表そのものが無いときだけ
+    const errors=[masterRes.error,variantRes.error].filter(Boolean),loaded=state.schoolMasterAvailable&&state.schoolVariantAvailable&&state.schoolMasters.length>0;
+    if(errors.length&&(loaded||!errors.every(isMissingTableError))){
+      console.warn('学校名の辞書を読み込めませんでした。',errors[0]);
+      if(!loaded){state.aliasesAvailable=false;renderAliasList();}
+      if(els.aliasMessage)els.aliasMessage.textContent='学校名辞書を読み込めませんでした。時間をおいて、もう一度お試しください。';
+      return false;
+    }
     state.schoolMasterAvailable=!masterRes.error;state.schoolVariantAvailable=!variantRes.error;
     if(state.schoolMasterAvailable&&state.schoolVariantAvailable){
       state.schoolMasters=masterRes.data||[];
@@ -1730,13 +1751,14 @@
         state.schoolMasters=[...grouped.values()];
       }
     }
-    rebuildSchoolAliasMap();renderAliasPrefFilter();renderAliasList();renderAliasSuggestions();
+    rebuildSchoolAliasMap();renderAliasPrefFilter();renderAliasList();
     if(els.aliasMessage){
       if(state.schoolMasterAvailable&&state.schoolVariantAvailable)els.aliasMessage.textContent='';
       else if(state.aliasesAvailable)els.aliasMessage.textContent='旧辞書を互換表示しています。school_name_master / school_name_variants を有効にすると無制限の名称編集が使えます。';
       else els.aliasMessage.textContent='学校名辞書を読み込めません。upgrade-rev27.sql の実行状況を確認してください。';
     }
     if(state.ready&&state.fullMatchesLoaded)rebuildFromLocalMatches(true);
+    return state.schoolMasterAvailable&&state.schoolVariantAvailable;
   }
   function schoolAliasGroupKey(master){return String(master?.id??'');}
   function namesForSchoolMaster(master){
@@ -1752,9 +1774,21 @@
     return state.schoolMasters.map(master=>({key:schoolAliasGroupKey(master),masterId:String(master.id),master,prefecture:aliasPrefKey(master.prefecture),canonical_name:String(master.display_name||master.official_name||'').trim(),rows:state.schoolAliases.filter(a=>String(a.school_id||'')===String(master.id)),aliases:namesForSchoolMaster(master)})).sort((a,b)=>comparePrefectureOrder(a.prefecture,b.prefecture)||a.canonical_name.localeCompare(b.canonical_name,'ja'));
   }
   function schoolAliasGroupByKey(key){return schoolAliasGroups().find(g=>String(g.key)===String(key))||null;}
-  function schoolAliasGroupStats(group){
-    const aliasSet=new Set(group.aliases.map(x=>String(x||'').trim()).filter(Boolean)),perName=new Map([...aliasSet].map(n=>[n,0])),matchIds=new Set();let appearances=0;
-    for(const m of state.matches){for(const [teamField,prefField] of [['team_a','pref_a'],['team_b','pref_b']]){if(canonicalPref(m[prefField])!==group.prefecture)continue;const team=String(m[teamField]||'').trim();if(!aliasSet.has(team))continue;appearances++;perName.set(team,(perName.get(team)||0)+1);matchIds.add(String(m.id));}}
+  // 試合データに出てくる学校名ごとの試合ID（「都道府県||学校名」→ 試合ID）。辞書の全校の件数を、試合データを1回読むだけで数えるために使う
+  function matchIdsByTeamName(){
+    const index=new Map();
+    for(const m of state.matches)for(const [team,pref] of [[m.team_a,m.pref_a],[m.team_b,m.pref_b]]){
+      const key=`${canonicalPref(pref)}||${String(team||'').trim()}`,ids=index.get(key);
+      if(ids)ids.push(String(m.id));else index.set(key,[String(m.id)]);
+    }
+    return index;
+  }
+  function schoolAliasGroupStats(group,index=matchIdsByTeamName()){
+    const perName=new Map(),matchIds=new Set();let appearances=0;
+    for(const name of new Set(group.aliases.map(x=>String(x||'').trim()).filter(Boolean))){
+      const ids=index.get(`${group.prefecture}||${name}`)||[];
+      perName.set(name,ids.length);appearances+=ids.length;for(const id of ids)matchIds.add(id);
+    }
     return {matches:matchIds.size,appearances,perName};
   }
   function renderAliasPrefFilter(){
@@ -1764,7 +1798,8 @@
     if(!els.aliasList)return;if(!state.aliasesAvailable){els.aliasList.innerHTML='<div class="empty">学校名辞書を読み込めません。</div>';return;}
     const pref=els.aliasListPrefFilter?.value||'',groups=schoolAliasGroups().filter(g=>!pref||g.prefecture===pref);
     if(!groups.length){els.aliasList.innerHTML=`<div class="empty">${pref?'この都道府県の名称辞書はありません。':'登録済み名称辞書はありません。'}</div>`;return;}
-    els.aliasList.innerHTML=groups.map(g=>{const stats=schoolAliasGroupStats(g),counts=g.aliases.map(n=>`${escapeHtml(n)} ${Number(stats.perName.get(n)||0).toLocaleString('ja-JP')}箇所`).join(' / '),status=g.aliases.length?(stats.appearances?`候補 ${stats.matches.toLocaleString('ja-JP')}試合・${stats.appearances.toLocaleString('ja-JP')}箇所（${counts}）`:'候補 0件（現在の試合データに未統合の一致なし）'):'別名はまだ登録されていません。';return `<div class="school-alias-item"><div class="school-alias-item-main"><strong>${escapeHtml(g.prefecture)}：${g.aliases.length?g.aliases.map(escapeHtml).join(' / '):'（名称なし）'} <span class="school-alias-arrow">→</span> ${escapeHtml(g.canonical_name)}</strong><small>${status}</small></div><div class="dictionary-row-actions"><button class="btn secondary small js-alias-edit" type="button" data-key="${escapeHtml(g.key)}">編集</button><button class="btn primary small js-alias-integrate" type="button" data-key="${escapeHtml(g.key)}" ${stats.appearances?'':'disabled'}>DB統合</button><button class="btn danger small js-alias-delete" type="button" data-key="${escapeHtml(g.key)}">削除</button></div></div>`;}).join('');
+    const index=matchIdsByTeamName();
+    els.aliasList.innerHTML=groups.map(g=>{const stats=schoolAliasGroupStats(g,index),counts=g.aliases.map(n=>`${escapeHtml(n)} ${Number(stats.perName.get(n)||0).toLocaleString('ja-JP')}箇所`).join(' / '),status=g.aliases.length?(stats.appearances?`候補 ${stats.matches.toLocaleString('ja-JP')}試合・${stats.appearances.toLocaleString('ja-JP')}箇所（${counts}）`:'候補 0件（現在の試合データに未統合の一致なし）'):'別名はまだ登録されていません。';return `<div class="school-alias-item"><div class="school-alias-item-main"><strong>${escapeHtml(g.prefecture)}：${g.aliases.length?g.aliases.map(escapeHtml).join(' / '):'（名称なし）'} <span class="school-alias-arrow">→</span> ${escapeHtml(g.canonical_name)}</strong><small>${status}</small></div><div class="dictionary-row-actions"><button class="btn secondary small js-alias-edit" type="button" data-key="${escapeHtml(g.key)}">編集</button><button class="btn primary small js-alias-integrate" type="button" data-key="${escapeHtml(g.key)}" ${stats.appearances?'':'disabled'}>DB統合</button><button class="btn danger small js-alias-delete" type="button" data-key="${escapeHtml(g.key)}">削除</button></div></div>`;}).join('');
     els.aliasList.querySelectorAll('.js-alias-edit').forEach(b=>b.onclick=()=>beginEditSchoolAlias(b.dataset.key));els.aliasList.querySelectorAll('.js-alias-integrate').forEach(b=>b.onclick=()=>integrateSchoolAlias(b.dataset.key));els.aliasList.querySelectorAll('.js-alias-delete').forEach(b=>b.onclick=()=>deleteSchoolAlias(b.dataset.key));
   }
   function renderAliasSuggestions(){renderAliasList();}
@@ -1785,10 +1820,12 @@
     if(oldGroup){const r=await state.client.from('school_name_master').update({prefecture,official_name:canonical_name,display_name:canonical_name,updated_at:new Date().toISOString()}).eq('id',oldGroup.masterId).select('id,prefecture,official_name,display_name').single();if(r.error)return setMessage(els.aliasMessage,`統一名を更新できませんでした: ${r.error.message}`,'error');master=r.data;}else{const r=await state.client.from('school_name_master').insert({prefecture,official_name:canonical_name,display_name:canonical_name,updated_at:new Date().toISOString()}).select('id,prefecture,official_name,display_name').single();if(r.error)return setMessage(els.aliasMessage,`名称グループを作成できませんでした: ${r.error.message}`,'error');master=r.data;}
     const keep=new Set();for(const name of names){const r=await state.client.from('school_name_variants').upsert({school_id:master.id,prefecture,name,updated_at:new Date().toISOString()},{onConflict:'prefecture,name'});if(r.error)return setMessage(els.aliasMessage,`「${name}」を保存できませんでした: ${r.error.message}`,'error');keep.add(aliasNameKey(name));}
     if(oldGroup){const obsolete=oldGroup.rows.filter(r=>!keep.has(aliasNameKey(r.alias_name))).map(r=>r.id);if(obsolete.length){const d=await state.client.from('school_name_variants').delete().in('id',obsolete);if(d.error)return setMessage(els.aliasMessage,`削除した名称の反映に失敗しました: ${d.error.message}`,'error');}}
-    resetSchoolAliasEditor(true);await loadSchoolAliases();rebuildFromLocalMatches(true);await persistRatingCache({silent:true});setMessage(els.aliasMessage,oldGroup?'学校名辞書を更新しました。登録済み名称はすべて保持・反映されています。':'学校名辞書に登録しました。','success');
+    resetSchoolAliasEditor(true);
+    if(!await loadSchoolAliases())return setMessage(els.aliasMessage,'学校名辞書は保存しましたが、読み直せなかったため、レーティングにはまだ反映していません。「全試合から再計算して更新」を押してください。','error');
+    rebuildFromLocalMatches(true);await persistRatingCache({silent:true});setMessage(els.aliasMessage,oldGroup?'学校名辞書を更新しました。登録済み名称はすべて保持・反映されています。':'学校名辞書に登録しました。','success');
   }
   async function integrateSchoolAlias(key){const g=schoolAliasGroupByKey(key);if(!g)return;const stats=schoolAliasGroupStats(g);if(!stats.appearances)return setMessage(els.aliasMessage,'現在の試合データに未統合の候補はありません。');if(!confirm(`${g.prefecture}の ${g.aliases.join(' / ')} を「${g.canonical_name}」へDB統合します。\n対象：${stats.matches}試合・${stats.appearances}箇所\nRatingは統合後に再計算します。よろしいですか？`))return;setMessage(els.aliasMessage,'DB統合中…');const prefVariants=rawPrefVariants(g.prefecture),names=g.aliases;const a=await state.client.from('matches').update({team_a:g.canonical_name}).in('pref_a',prefVariants).in('team_a',names);if(a.error)return setMessage(els.aliasMessage,`統合に失敗しました: ${a.error.message}`,'error');const b=await state.client.from('matches').update({team_b:g.canonical_name}).in('pref_b',prefVariants).in('team_b',names);if(b.error)return setMessage(els.aliasMessage,`統合に失敗しました: ${b.error.message}`,'error');await loadMatches();await loadEditHistory();await loadSchoolAliases();setMessage(els.aliasMessage,`${stats.matches.toLocaleString('ja-JP')}試合・${stats.appearances.toLocaleString('ja-JP')}箇所を「${g.canonical_name}」へ統合しました。`,'success');}
-  async function deleteSchoolAlias(key){const g=schoolAliasGroupByKey(key);if(!g)return;if(!confirm(`${g.prefecture}：${g.aliases.join(' / ')} → ${g.canonical_name}\nこの名称グループを削除しますか？\n試合データ自体は削除されません。`))return;if(g.masterId&&!String(g.masterId).includes('||')){await state.client.from('school_aliases').delete().eq('school_id',g.masterId);const d=await state.client.from('school_name_master').delete().eq('id',g.masterId);if(d.error)return alert(d.error.message);}else{const ids=g.rows.map(r=>r.id);const d=await state.client.from('school_aliases').delete().in('id',ids);if(d.error)return alert(d.error.message);}if(String(state.editingSchoolAliasId)===String(key))resetSchoolAliasEditor(true);await loadSchoolAliases();rebuildFromLocalMatches(true);await persistRatingCache({silent:true});}
+  async function deleteSchoolAlias(key){const g=schoolAliasGroupByKey(key);if(!g)return;if(!confirm(`${g.prefecture}：${g.aliases.join(' / ')} → ${g.canonical_name}\nこの名称グループを削除しますか？\n試合データ自体は削除されません。`))return;if(g.masterId&&!String(g.masterId).includes('||')){await state.client.from('school_aliases').delete().eq('school_id',g.masterId);const d=await state.client.from('school_name_master').delete().eq('id',g.masterId);if(d.error)return alert(d.error.message);}else{const ids=g.rows.map(r=>r.id);const d=await state.client.from('school_aliases').delete().in('id',ids);if(d.error)return alert(d.error.message);}if(String(state.editingSchoolAliasId)===String(key))resetSchoolAliasEditor(true);if(!await loadSchoolAliases())return setMessage(els.aliasMessage,'名称グループは削除しましたが、学校名辞書を読み直せなかったため、レーティングにはまだ反映していません。「全試合から再計算して更新」を押してください。','error');rebuildFromLocalMatches(true);await persistRatingCache({silent:true});}
   function applyKnownAliasesToPayload(payload){const p={...payload},changes=[];for(const side of ['a','b']){const teamField=`team_${side}`,prefField=`pref_${side}`,resolved=resolveTeamIdentity(p[teamField],p[prefField]);if(!resolved.matched||resolved.name===p[teamField])continue;const raw=p[teamField];changes.push(`${aliasPrefKey(p[prefField])}：${raw} → ${resolved.name}`);p[teamField]=resolved.name;}return {payload:p,changes};}
 
   function tournamentAliasNames(row){return [1,2,3,4,5,6].map(i=>String(row?.[`name_${i}`]||'').trim()).filter(Boolean);}
@@ -1798,10 +1835,12 @@
     if(els.tournamentAliasSaveButton)els.tournamentAliasSaveButton.textContent='大会名辞書に登録';
     els.tournamentAliasCancelEditButton?.classList.add('hidden');
   }
+  // 大会名の辞書を読み込む。読み込めなかったら false を返す（読み込み済みの辞書は残す）
   async function loadTournamentAliases(){
     if(!state.client||!state.session?.user||!els.tournamentAliasList)return;
     const {data,error}=await state.client.from('tournament_aliases').select('id,year,name_1,name_2,name_3,name_4,name_5,name_6,canonical_name,created_at,updated_at').order('year',{ascending:false}).order('canonical_name',{ascending:true});
-    if(error){state.tournamentAliases=[];state.tournamentAliasMap=new Map();state.tournamentAliasesAvailable=false;renderTournamentAliasYearFilter();renderTournamentAliasList();if(els.tournamentAliasMessage)els.tournamentAliasMessage.textContent='大会名辞書テーブルがありません。upgrade-tournament-aliases.sql を一度実行してください。';return;}
+    if(error&&(state.tournamentAliases.length||!isMissingTableError(error))){console.warn('大会名の辞書を読み込めませんでした。',error);if(els.tournamentAliasMessage)els.tournamentAliasMessage.textContent='大会名辞書を読み込めませんでした。時間をおいて、もう一度お試しください。';return false;}
+    if(error){state.tournamentAliases=[];state.tournamentAliasMap=new Map();state.tournamentAliasesAvailable=false;renderTournamentAliasYearFilter();renderTournamentAliasList();if(els.tournamentAliasMessage)els.tournamentAliasMessage.textContent='大会名辞書テーブルがありません。upgrade-tournament-aliases.sql を一度実行してください。';return false;}
     state.tournamentAliases=data||[];state.tournamentAliasesAvailable=true;rebuildTournamentAliasMap();renderTournamentAliasYearFilter();renderTournamentAliasList();if(els.tournamentAliasMessage)els.tournamentAliasMessage.textContent='';
   }
   function renderTournamentAliasYearFilter(){
