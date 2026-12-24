@@ -17,6 +17,7 @@ https://koukouyakyu.github.io/kokoyakyu-rating/
 - `schools/<都道府県>/<学校>/`：学校別（レーティング推移のグラフ・大会別の成績・よく対戦する相手）
 - `prefectures/`：都道府県別
 - `senbatsu/`：地区別上位校（センバツの参考。秋季地区大会・明治神宮大会の成績つき）
+- `senbatsu/<年>/`：センバツの勝ち上がり確率（出場校を書いたときだけ。下の「センバツの勝ち上がり確率」）
 - `records/`：記録（歴代チームの最高レーティング・番狂わせ・秋に伸びた学校）
 
 どのページも、上の「学校名で検索」から学校を探せます。スマホでは表の一部の列を学校名の下にまとめ、横にスクロールせずに読めます。
@@ -39,13 +40,30 @@ https://koukouyakyu.github.io/kokoyakyu-rating/
 
 計算は `rating-core.js` にまとめてあり、サイト本体（`app.js`）と公開用ページの生成（`build-static.mjs`）の両方が同じファイルを使います。計算方法を変えるときは `rating-core.js` を直してください。
 
+## センバツの勝ち上がり確率
+`senbatsu.json` に出場校を書いて main に反映すると、`senbatsu/<年>/` のページと、トップページ・地区別上位校からのリンクができます。`teams` が空のあいだは、ページもリンクも作りません。見本は `senbatsu-sample.json`（2026年の出場校と組み合わせ）です。
+
+| 項目 | 書くこと |
+|:--|:--|
+| `year` | 大会の年。翌年は、年を変えて `teams` と `bracket` を書き直す |
+| `teams` | 出場する32校。`"横浜（神奈川）"` のように「学校名（都道府県）」で書く。順番は自由 |
+| `bracket` | 組み合わせが決まったら、組み合わせ表の左（第1日の第1試合）から順に、1回戦の16試合を2校ずつ書く。決まるまでは空のまま |
+| `withdrawn` | 大会中に出場を辞退した学校。残りの試合を相手の不戦勝として計算する。開幕前に補欠校と入れ替わったときは、ここではなく `teams` と `bracket` を書き換える |
+| `firstMeeting` | 抽選の決まり。同じ地区（`sameRegion`）と同じ都道府県（`samePrefecture`）の学校が、早くてもどの回戦で当たるか |
+
+- `bracket` が空のあいだは、抽選の決まりに合う組み合わせを2万通り作って平均します。関東と東京は同じ地区として分けます。
+- `bracket` を書くと、そのとおりに計算します。大会中は、登録した「春の甲子園」の結果を反映して残りを計算し直します（管理画面で再計算したあと、毎時の自動更新で変わります）。
+- 書き間違い（登録に無い学校名、校数の不足など）があると、公開を止めて前のページを残します。直すところは、GitHub の Actions の画面に出ます。`bracket` の並び順が抽選の決まりや登録済みの結果と合わないときは、ページは作り、同じ画面に注意を出します。
+- 1試合ごとの勝つ確率は `rating-core.js` の `winProbability`、勝ち上がりの計算は `senbatsu-forecast.mjs` にあります。
+
 ## 構成
 - `index.html` / `app.js` / `league.js` / `styles.css` / `theme.css`：サイト本体
 - `rating-core.js`：レーティング計算と学校の検索の共通部品（大会区分・K値・新チーム移行・学校名の読み替え・検索）
 - `site-search.js`：静的ページの上にある「学校名で検索」（欄に触れたときに `data/ratings.json` と `rating-core.js` を読み込みます）
 - `static-pages.css`：静的ページだけで使う見た目
 - `config.js`：Supabase の接続先（Publishable key のみ）
-- `build-static.mjs`：静的ページ（学校別・都道府県別・地区別上位校・記録）とサイトマップ、閲覧用データ（`data/ratings.json`・`data/matches-compact.json`・`data/match-ids.json`・学校別の `data/schools/*.json`）を生成。`index.html` にもランキング上位20校と集計値（データ更新日など）、冒頭の地区別上位校へのリンクの年を書き込みます
+- `senbatsu.json` / `senbatsu-sample.json` / `senbatsu-forecast.mjs`：センバツの勝ち上がり確率の出場校と組み合わせ、書き方の見本、計算（どれも公開サイトには載せません）
+- `build-static.mjs`：静的ページ（学校別・都道府県別・地区別上位校・センバツの勝ち上がり確率・記録）とサイトマップ、閲覧用データ（`data/ratings.json`・`data/matches-compact.json`・`data/match-ids.json`・学校別の `data/schools/*.json`）を生成。`index.html` にもランキング上位20校と集計値（データ更新日など）、冒頭の地区別上位校へのリンクの年を書き込みます
 - `404.html`：見つからないページ用。無くなった学校ページの URL（学校名の表記が変わったときなど）は、トップページの学校詳細へ移します（辞書に登録した旧校名・別表記なら、いまの学校が開きます）
 - `.github/workflows/pages.yml`：GitHub Pages への公開。ファイル更新時と、データが変わったとき（毎時確認）に作り直します
 

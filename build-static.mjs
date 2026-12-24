@@ -13,6 +13,7 @@
 //   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ（推移グラフ・大会別の成績・よく対戦する相手つき）
 //   prefectures/…/index.html       … 都道府県別の一覧
 //   senbatsu/index.html            … 地区別のレーティング上位校（センバツ選考前の参考。秋季地区大会・明治神宮大会の成績つき）
+//   senbatsu/<年>/index.html       … センバツの勝ち上がり確率（senbatsu.json に出場校を書いたときだけ。計算は senbatsu-forecast.mjs）
 //   records/index.html             … 記録（歴代チームの最高レーティング・番狂わせ・秋に伸びた学校）
 //   sitemap.xml
 //
@@ -22,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import './rating-core.js';
+import { readSetup, senbatsuForecast, tooClose } from './senbatsu-forecast.mjs';
 
 const RC = globalThis.KokoyakyuRatingCore;
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
@@ -32,7 +34,7 @@ const PAGE = 1000;
 // アクセス解析（Cloudflare Web Analytics）。Cookie を使わず、個人を特定する情報も集めません。
 const ANALYTICS_SNIPPET = `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "55b8ce67f82845d0af605ede6307b28d"}'></script><!-- End Cloudflare Web Analytics -->`;
 // サイトに載せないファイル（作業用・旧版の残り）
-const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md', 'matches.csv', 'config.json']);
+const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md', 'matches.csv', 'config.json', 'senbatsu.json', 'senbatsu-sample.json', 'senbatsu-forecast.mjs']);
 
 const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
 // センバツの地区区分
@@ -48,6 +50,10 @@ const SENBATSU_REGIONS = [
   ['四国', ['徳島','香川','愛媛','高知']],
   ['九州', ['福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄']],
 ];
+// 抽選では、関東と東京を同じ地区として分けている（2018〜2026年に、準々決勝より前で当たる組み合わせが一度もない）
+const drawRegion = pref => { const [region] = SENBATSU_REGIONS.find(([, prefs]) => prefs.includes(pref)) || ['']; return region === '東京' ? '関東' : region; };
+// センバツの大会区分（準々決勝まで、準決勝・決勝）
+const SENBATSU_TYPES = ['spring_koshien_early', 'spring_koshien_final'];
 const AUTUMN_TYPES = new Set(['autumn_qualifier', 'autumn_regional', 'meiji_jingu']);
 // トップページが読むレーティング一覧（app.js の fetchRatingCacheRows と同じ列）
 const RATING_COLUMNS = ['school_key','school_name','prefecture','rating','last_delta','wins','losses','draws','form','is_joint','all_rank','public_rank','pref_rank','first_game_date','last_game_date','active_last_year'];
@@ -271,7 +277,7 @@ function siteRecords(schools, season, limit = 20) {
 // JavaScript の読み込み前・検索エンジン向けに、ランキング上位20校と集計値を HTML に入れておく（app.js が同じ内容で描き直す）。
 // 運営者が非公開にした機能は最初から隠しておく（app.js が設定を読み込むまでの間だけ見えてしまうのを防ぐ）。
 // 書き込む場所が見つからない部分は、何もせずにそのまま残す。
-function prerenderIndex(html, { ratings, meta, settings, latest, senbatsuSeason }, log = console.log) {
+function prerenderIndex(html, { ratings, meta, settings, latest, senbatsuSeason, cup }, log = console.log) {
   let out = html;
   const missing = [];
   const set = (label, re, fn) => { if (re.test(out)) out = out.replace(re, fn); else missing.push(label); };
@@ -323,6 +329,8 @@ function prerenderIndex(html, { ratings, meta, settings, latest, senbatsuSeason 
   }
   // 4) 冒頭の「地区別上位校」へのリンクに、対象の秋の年を入れる（地区別上位校のページの見出しと同じ年）
   if (senbatsuSeason) set('heroSenbatsuLink', /(<a id="heroSenbatsuLink"[^>]*>)[^<]*(<\/a>)/, (m, a, b) => `${a}${senbatsuSeason}年秋 地区別上位校（センバツ${senbatsuSeason + 1}の参考）${b}`);
+  // 5) センバツの勝ち上がり確率のページがあるときは、その前にリンクを足す
+  if (cup) set('heroSenbatsuLink', /<a id="heroSenbatsuLink"/, link => `<a href="senbatsu/${cup.year}/">センバツ${cup.year} 勝ち上がり確率</a>\n            ${link}`);
   if (missing.length) log(`※ index.html に書き込めなかった部分：${missing.join('、')}（index.html の該当部分の書き方を確認してください）`);
   return out;
 }
@@ -395,6 +403,7 @@ ${body}
 
 // ---------- 生成 ----------
 // options.indexHtml：トップページ（index.html）の元の内容。渡すとランキング上位などを書き込んだ index.html も作る
+// options.senbatsu：senbatsu.json の内容。出場校が書いてあれば、センバツの勝ち上がり確率のページも作る
 function buildSite(data, log = console.log, options = {}) {
   const files = new Map(); // 相対パス -> 内容
   const { meta, ratings, matches, tAliases } = data;
@@ -440,7 +449,10 @@ function buildSite(data, log = console.log, options = {}) {
   log(`検索用の旧校名・別表記：${searchAliases.length}校 ${searchAliases.reduce((n, a) => n + a.length - 1, 0)}件`);
   // 地区別上位校の対象の秋（秋の大会の試合がある最後の年）。トップページのリンクと地区別上位校のページで使う
   const senbatsuSeason = matches.reduce((y, m) => AUTUMN_TYPES.has(m.tournament_type) ? Math.max(y, Number(String(m.date).slice(0, 4)) || 0) : y, 0);
-  if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest, senbatsuSeason }, log));
+  // センバツの出場校と組み合わせ。出場校が空のあいだは null で、ページもリンクも作らない
+  const ratedKeys = new Set(ratings.map(r => r.school_key));
+  const cup = readSetup(options.senbatsu, ({ name, pref }) => { const key = RC.schoolKey(ctx.resolveTeamIdentity(name, pref).name, pref); return ratedKeys.has(key) ? key : null; });
+  if (options.indexHtml) files.set('index.html', prerenderIndex(options.indexHtml, { ratings, meta, settings: publicSettings, latest, senbatsuSeason, cup }, log));
 
   // 2) 学校ごとの試合一覧（rating-core.js で計算した結果を、公開中のレーティング一覧の学校に結びつける）
   const schools = ratings.map(r => ({
@@ -638,10 +650,75 @@ function buildSite(data, log = console.log, options = {}) {
       <p class="eyebrow">SENBATSU REGIONS</p>
       <h1>${nb(`${season}年秋`)} ${nb('地区別の')}${nb('レーティング上位校')}</h1>
       <p class="muted">センバツ（${season + 1}年春）の地区区分ごとに、${season}年秋の公式戦に出場した学校をレーティングの高い順に並べました。「秋の成績」は${season}年秋の地区大会（地区大会に出ていない学校は都道府県大会）と明治神宮大会での結果、「最終戦」はその秋の最後の公式戦の相手とスコアです。</p>
-      <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>
+      <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>${cup ? `
+      <p class="page-links"><a href="${rel}senbatsu/${cup.year}/">センバツ${cup.year} 勝ち上がり確率</a></p>` : ''}
     </section>${sections}`;
     files.set('senbatsu/index.html', page({ rel, title: `${season}年秋 地区別の高校野球レーティング上位校（センバツ${season + 1}の参考） | 高校野球レーティング`, description: `センバツの地区区分（北海道・東北・関東・東京・北信越・東海・近畿・中国・四国・九州）ごとに、${season}年秋の公式戦に出場した学校をレーティング順に掲載。秋季地区大会・明治神宮大会の成績も確認できます。`, canonical: SITE + 'senbatsu/', body, updated, section: 'senbatsu', jsonLd: breadcrumbLd([['トップ', SITE], ['地区別上位校']]) }));
     urls.push({ loc: SITE + 'senbatsu/', priority: '0.8', lastmod: builtDate });
+  }
+
+  // 6b) センバツの勝ち上がり確率（出場校を senbatsu.json に書いたときだけ）
+  if (cup) {
+    const rel = '../../', { year, bracket, firstMeeting, withdrawn } = cup, title = `センバツ${year} 勝ち上がり確率`, cupName = `第${year - 1928}回選抜高校野球大会`;
+    const list = cup.teams.map(t => byKey.get(t.key)), numberOf = new Map(list.map((s, i) => [s, i]));
+    // この大会の登録済みの試合
+    const games = list.flatMap((s, i) => s.games.filter(g => g.date.startsWith(`${year}-`) && SENBATSU_TYPES.includes(g.type)).map(g => ({ i, j: numberOf.get(g.opp), g })));
+    const wins = games.filter(x => x.g.result === 'W' && x.j !== undefined);
+    const warn = text => log(`${process.env.GITHUB_ACTIONS ? '::warning::' : '※ '}senbatsu.json：${text}`);
+    const places = list.map(s => ({ region: drawRegion(s.pref), pref: s.pref }));
+    for (const { i, g } of games.filter(x => x.j === undefined)) warn(`${list[i].name}が対戦した「${g.opp.name}」が teams にありません`);
+    if (wins.length && !bracket) warn('試合の結果が登録されていますが、bracket（組み合わせ）が空なので反映していません');
+    if (bracket) for (const [i, j] of tooClose(cup, places)) warn(`bracket では、${list[i].name}と${list[j].name}が抽選の決まりより早く当たります。並び順を確かめてください`);
+    const { teams: chances, draws, forced } = senbatsuForecast(cup, {
+      teams: places,
+      win: (i, j, final) => RC.winProbability(list[i].rating, list[j].rating, SENBATSU_TYPES[final ? 1 : 0], ctx),
+      results: wins.map(w => [w.i, w.j]),
+    });
+    if (bracket) for (const { i, j } of wins.filter(w => !chances[w.j].includes(0))) warn(`登録済みの「${list[i].name}が${list[j].name}に勝ち」が bracket の並びと合いません。並び順を確かめてください`);
+    // 優勝の確率が高い順。敗退した学校は、勝ち進んだ順（同じならレーティング順）
+    const order = list.map((s, i) => i).sort((a, b) => { for (let r = 4; r >= 0; r--) if (chances[a][r] !== chances[b][r]) return chances[b][r] - chances[a][r]; return list[b].rating - list[a].rating; });
+    const champion = chances.findIndex(c => c[4] === 1), lastDay = bracket ? wins.map(w => w.g.date).sort().at(-1) : '';
+    // 0% と 100% は、結果が決まったときだけ「敗退」「進出」と出す（計算上の小さな確率は「<1%」のように書く）
+    const percent = (p, digits) => { const v = p * 100, unit = 10 ** -digits; return v < unit / 2 ? `&lt;${unit}%` : v >= 100 - unit / 2 ? `&gt;${100 - unit}%` : `${v.toFixed(digits)}%`; };
+    const cell = (i, r) => {
+      const c = chances[i], out = c.indexOf(0);
+      if (out >= 0 && r > out) return '—';
+      if (r === out) return withdrawn.has(i) ? '辞退' : r === 4 ? '準優勝' : '敗退';
+      return c[r] === 1 ? (r === 4 ? '優勝' : '進出') : percent(c[r], r === 4 ? 1 : 0);
+    };
+    const rows = order.map((i, k) => {
+      const s = list[i], shown = isPublic(s), out = chances[i].includes(0);
+      const opponent = bracket && chances[i][0] > 0 && chances[i][0] < 1 ? list[bracket[bracket.indexOf(i) ^ 1]] : null;
+      return `<tr${i === champion ? ' class="is-champion"' : out ? ' class="is-out"' : ''}><td>${out ? '—' : k + 1}</td><td class="static-school">${oppLink(s, rel)}<span class="static-sub">${nb(esc(s.pref))}${shown ? `<span class="static-narrow-inline"> ${nb(fmt(s.rating))} ${nb(`全国${s.publicRank}位`)}</span>` : ''}</span>${opponent ? `<span class="static-sub">1回戦の相手：${nb(esc(opponent.name))}</span>` : ''}</td><td class="static-wide">${shown ? `${fmt(s.rating)}<span class="static-sub">全国${s.publicRank}位</span>` : '—'}</td>${[0, 1, 2, 3].map(r => `<td>${cell(i, r)}</td>`).join('')}<td><strong>${cell(i, 4)}</strong></td></tr>`;
+    }).join('');
+    const basis = lastDay ? `${jaDate(lastDay)}までの結果を反映して、残りの試合を計算し直しています。`
+      : bracket ? '抽選で決まった組み合わせのとおりに計算しています。'
+      : `組み合わせが決まる前なので、抽選の決まりに合う組み合わせを${draws / 1e4}万通り作り、その平均を出しています。`;
+    const lead = champion >= 0 ? `
+      <p class="muted">${cupName}は、${jaDate(lastDay)}の決勝で${esc(list[champion].name)}（${esc(list[champion].pref)}）が優勝しました。出場した${list.length}校がどこまで勝ち上がったかを載せています。</p>` : `
+      <p class="muted">${cupName}に出場する${list.length}校が、それぞれどこまで勝ち上がるかの確率です。優勝の確率が高い順に並べています。${basis}</p>
+      <p class="muted">レーティングだけを使った非公式の独自計算で、結果を断定するものではありません。</p>`;
+    const notes = [
+      champion < 0 && `1試合ごとの勝つ確率を、いまのレーティングの差から計算し（<a href="${rel}#method">計算方法</a>）、勝ち上がる順に掛け合わせています。けが、体調、投手の疲れなどは考えていません。四捨五入しているので、優勝の確率を足しても100%ちょうどにならないことがあります。`,
+      !bracket && `組み合わせは、同じ地区の学校は${firstMeeting.region}、同じ都道府県の学校は${firstMeeting.pref}まで当たらないように作っています（関東と東京は同じ地区として扱っています）。${forced ? '出場校が多くて分けきれない地区は、できるだけ離しています。' : ''}`,
+      !list.every(isPublic) && `レーティング${PUBLIC_MIN}未満の学校は、レーティングと順位を載せていません。`,
+    ].filter(Boolean).map(t => `
+    <p class="footnote">${t}</p>`).join('');
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › <a href="${rel}senbatsu/">地区別上位校</a> › ${title}</nav>
+    <section class="static-hero">
+      <p class="eyebrow">SENBATSU ${year}</p>
+      <h1>${nb(`センバツ${year}`)} ${nb('勝ち上がり確率')}</h1>${lead}
+    </section>
+    <div class="table-card"><table class="static-table static-results static-forecast">
+      <thead><tr><th>順</th><th>学校</th><th class="static-wide">レーティング</th><th>2回戦</th><th>8強</th><th>4強</th><th>決勝</th><th>優勝</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>${notes}`;
+    const description = champion >= 0 ? `${cupName}（センバツ${year}）に出場した${list.length}校がどこまで勝ち上がったかを、レーティングとあわせて掲載。優勝は${list[champion].name}（${list[champion].pref}）。`
+      : `${cupName}（センバツ${year}）に出場する${list.length}校の、2回戦・8強・4強・決勝に進む確率と優勝する確率を、独自のレーティングから計算して掲載。優勝の確率が高いのは${order.slice(0, 3).map(i => list[i].name).join('、')}の順。`;
+    files.set(`senbatsu/${year}/index.html`, page({ rel, title: `${title}（優勝・決勝・4強・8強） | 高校野球レーティング`, description, canonical: `${SITE}senbatsu/${year}/`, body, updated, section: 'senbatsu', jsonLd: breadcrumbLd([['トップ', SITE], ['地区別上位校', SITE + 'senbatsu/'], [title]]) }));
+    urls.push({ loc: `${SITE}senbatsu/${year}/`, priority: '0.8', lastmod: builtDate });
+    log(`センバツ${year}：${bracket ? `組み合わせ決定済み・結果 ${wins.length}試合` : `組み合わせ決定前（${draws}通りの平均${forced ? `・分けきれない組 ${forced}` : ''}）`}`);
   }
 
   // 7) 記録（歴代チームの最高レーティング・番狂わせ・秋に伸びた学校）
@@ -740,6 +817,12 @@ async function checkForUpdate() {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
 }
 
+// センバツの出場校と組み合わせのファイル（書き方は README）
+function readSenbatsu() {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'senbatsu.json'), 'utf8')); }
+  catch (e) { throw new Error(`senbatsu.json を読めませんでした。「,」や「"」の書き忘れや余分がないか確かめてください（${e.message}）`); }
+}
+
 async function main() {
   if (process.argv.includes('--check')) return checkForUpdate();
   fs.rmSync(OUT, { recursive: true, force: true });
@@ -758,12 +841,13 @@ async function main() {
     throw e;
   }
   if (!data.ratings?.length || !data.matches?.length) throw new Error('取得したデータが空です');
-  const { files } = buildSite(data, console.log, { indexHtml: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') });
+  const { files } = buildSite(data, console.log, { indexHtml: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), senbatsu: readSenbatsu() });
   writeFiles(files);
   console.log(`アクセス解析のコードを ${addAnalytics(OUT)} ページに追加`);
 }
 
 export { buildSite, computeRatings, loadData, readConfig };
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  main().catch(e => { console.error(e); process.exit(1); });
+  // GitHub Actions では、失敗した理由を実行結果の画面の上に出す（senbatsu.json の書き間違いなどに気づけるように）
+  main().catch(e => { if (process.env.GITHUB_ACTIONS) console.log(`::error::${String(e.message).replace(/\n/g, '%0A')}`); console.error(e); process.exit(1); });
 }
