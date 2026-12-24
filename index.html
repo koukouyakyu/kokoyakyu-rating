@@ -605,6 +605,10 @@
             <button id="ratingCacheRebuildButton" class="btn primary" type="button">全試合から再計算して更新</button>
           </div>
           <p id="ratingCacheAdminStatus" class="form-message" aria-live="polite">キャッシュ状態を確認中…</p>
+          <div class="form-actions settings-actions">
+            <a class="btn secondary" href="https://github.com/koukouyakyu/kokoyakyu-rating/actions/workflows/pages.yml" target="_blank" rel="noopener">全ページを作り直す（GitHubを開く）</a>
+          </div>
+          <p class="muted settings-help">再計算ですぐ新しくなるのは、トップページだけです。学校・都道府県・記録などのページは自動でも作り直されますが、数時間かかることがあります。すぐ新しくしたいときは、再計算が終わってから「全ページを作り直す」で GitHub を開き、緑の「Run workflow」を押して、開いた枠の中の「Run workflow」をもう一度押してください。3分ほどで反映されます（ボタンが出ないときは、GitHub にサインインしてください）。</p>
           <p class="muted">学校の試合履歴・過去日付ランキング・順位推移などは、閲覧者が実際に必要とした時だけ全試合データを読み込みます。</p>
         </article>
 
