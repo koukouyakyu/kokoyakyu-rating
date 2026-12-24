@@ -92,3 +92,11 @@ a.school-search-item { display: block; box-sizing: border-box; text-decoration: 
 .static-records td.static-school { white-space: normal; }
 .static-records td.static-event { min-width: 15em; color: var(--muted); font-size: .86em; white-space: normal; }
 .static-records .static-event .match-result-W, .static-records .static-event .match-result-L { font-weight: 700; }
+/* センバツの勝ち上がり確率（数字が5列あるので、狭い画面では余白と文字を小さくして横スクロールなしで収める） */
+.static-forecast th:nth-child(n+4), .static-forecast td:nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; }
+.static-forecast td.static-school { white-space: normal; }
+.static-forecast tr.is-out td { color: var(--muted); }
+@media (max-width: 720px) {
+  .static-forecast th, .static-forecast td { padding: 9px 4px; font-size: .8rem; }
+  .static-forecast th { font-size: .7rem; }
+}

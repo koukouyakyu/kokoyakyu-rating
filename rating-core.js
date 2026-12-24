@@ -169,6 +169,9 @@
   function isAutumnType(type){return AUTUMN_TYPES.includes(type);}
   function isSummerType(type){return SUMMER_TYPES.includes(type);}
   function expectation(a,b,divisor){return 1/(1+Math.pow(10,-(a-b)/divisor));}
+  // 試合前のレーティングが a の学校が、b の学校に勝つ確率（type は大会の区分）。センバツの勝ち上がり確率で使う
+  // レーティングの更新には使わない。いまは大会の区分に関係なく、更新の期待値と同じ式
+  function winProbability(a,b,type,ctx){return expectation(a,b,ctx.divisor);}
 
   // ---------- 新チーム移行（平均回帰） ----------
   function transitionTargetYearBeforeMatch(match){
@@ -529,7 +532,7 @@
     ratingConfig, kSettingsFromRows, kForType, retentionRateFrom,
     normalizeSearchText, normalizeJointName, canonicalPref, canonicalTournament, schoolKey,
     schoolNameLookupKey, schoolTargetFromMaster, buildSchoolNameMap, resolveTeamIdentity,
-    isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation,
+    isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation, winProbability,
     normalizeMatch, compareMatches, buildRatings,
     hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail,
     MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches,

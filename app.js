@@ -12,7 +12,7 @@
   if(window.KokoyakyuRatingCore?.setSearchAliases)main();
   else{
     const script=document.createElement('script');
-    script.src='rating-core.js?v=20261222-2';
+    script.src='rating-core.js?v=20261224-1';
     script.onload=main;
     script.onerror=()=>{
       console.error('rating-core.js を読み込めませんでした');
