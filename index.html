@@ -33,8 +33,8 @@
   <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261224-1" />
-  <link rel="stylesheet" href="theme.css?v=20261224-1" />
+  <link rel="stylesheet" href="styles.css?v=20261224-2" />
+  <link rel="stylesheet" href="theme.css?v=20261224-2" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -406,7 +406,7 @@
             <div class="title-with-public-toggle"><h2>試合シミュレーター</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_simulator" /><span>一般公開</span></label></div>
           </div>
           <p class="section-copy">
-            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。
+            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。勝つ確率は、選んだ大会の種類によって変わります。
           </p>
         </div>
 
@@ -454,7 +454,7 @@
           <article class="method-card">
             <h3>1. 期待値</h3>
             <div class="formula">We = 1 / (1 + 10<sup>−D/600</sup>)</div>
-            <p>D は「自校のレーティング − 相手のレーティング」です。We は勝つ確率の目安で、差が600あると約9割になります。</p>
+            <p>D は「自校のレーティング − 相手のレーティング」です。We は次の更新に使う予想の値（0〜1）で、差が600あると約0.9になります。</p>
           </article>
 
           <article class="method-card">
@@ -483,6 +483,13 @@
           <article class="method-card">
             <h3>6. 訂正への対応</h3>
             <p>試合結果の誤りを修正したときは、全試合を最初から計算し直して反映します。</p>
+          </article>
+
+          <article class="method-card span-2">
+            <h3>7. 勝つ確率の目安</h3>
+            <div class="formula">勝つ確率 = 1 / (1 + 10<sup>−D/S</sup>)</div>
+            <p>試合シミュレーターや番狂わせの一覧に出す確率です。過去の試合の結果に合うように、レーティングの更新（We）とは別の式で計算します。</p>
+            <p>S は大会の種類で決まる数で、都道府県の予選は54〜73、地区大会・明治神宮大会・国民スポーツ大会は79、甲子園は121です。小さいほど、同じ差でも強いほうの確率が高くなります。両校とも1500を超えるときは、低いほうが超えた分の0.8倍を S に足して、確率を五分に近づけます。都道府県の予選では、どんなに差があっても2%〜98%の範囲にします。</p>
           </article>
         </div>
       </div>
@@ -928,8 +935,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
-  <script src="rating-core.js?v=20261224-1"></script>
-  <script src="app.js?v=20261224-1"></script>
+  <script src="rating-core.js?v=20261224-2"></script>
+  <script src="app.js?v=20261224-2"></script>
   <script src="league.js?v=20261211-47"></script>
 </body>
 </html>

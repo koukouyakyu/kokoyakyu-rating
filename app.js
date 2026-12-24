@@ -12,7 +12,7 @@
   if(window.KokoyakyuRatingCore?.setSearchAliases)main();
   else{
     const script=document.createElement('script');
-    script.src='rating-core.js?v=20261224-1';
+    script.src='rating-core.js?v=20261224-2';
     script.onload=main;
     script.onerror=()=>{
       console.error('rating-core.js を読み込めませんでした');
@@ -1368,7 +1368,9 @@
     const a=Number(els.ratingA.value),b=Number(els.ratingB.value),k=parseOptionalK(els.kValue.value).value;
     if(!els.ratingA.value||!els.ratingB.value||![a,b].every(Number.isFinite)||k===null){els.simResult.innerHTML='<p class="muted">2校を選ぶか、両方のレーティングを入れてください。</p>';return;}
     if(state.simSchools.A&&state.simSchools.A===state.simSchools.B){els.simResult.innerHTML='<p class="muted">学校Aと学校Bに同じ学校が入っています。別の学校を選んでください。</p>';return;}
-    const e=expectation(a,b),pa=Math.round(e*1000)/10,pb=Math.round((100-pa)*10)/10,names=['A','B'].map(simSideLabel);
+    // e はレーティングの更新に使う期待値。勝つ確率は大会の種類によって変わる別の式で、100% とは言い切らない
+    const e=expectation(a,b),win=RC.winProbability(a,b,els.kValue.selectedOptions?.[0]?.dataset.type,ratingCfg);
+    const pa=Math.min(99.9,Math.max(.1,Math.round(win*1000)/10)),pb=Math.round((100-pa)*10)/10,names=['A','B'].map(simSideLabel);
     const row=(label,result)=>{const d=k*(result-e);return `<tr><th scope="row">${escapeHtml(label)}</th>${[[a,d],[b,-d]].map(([r,x])=>`<td><strong>${formatRating(r+x)}</strong> <span class="${deltaClass(x)}">${formatDelta(x)}</span></td>`).join('')}</tr>`;};
     els.simResult.innerHTML=`<h3 class="sim-result-title">勝つ確率（目安）</h3>
       <div class="sim-chance"><p><span>${escapeHtml(names[0])}</span><strong>${pa.toFixed(1)}%</strong></p><p><span>${escapeHtml(names[1])}</span><strong>${pb.toFixed(1)}%</strong></p></div>

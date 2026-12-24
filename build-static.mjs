@@ -34,7 +34,7 @@ const PAGE = 1000;
 // アクセス解析（Cloudflare Web Analytics）。Cookie を使わず、個人を特定する情報も集めません。
 const ANALYTICS_SNIPPET = `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "55b8ce67f82845d0af605ede6307b28d"}'></script><!-- End Cloudflare Web Analytics -->`;
 // サイトに載せないファイル（作業用・旧版の残り）
-const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md', 'matches.csv', 'config.json', 'senbatsu.json', 'senbatsu-sample.json', 'senbatsu-forecast.mjs']);
+const EXCLUDE = new Set(['_site', '.git', '.github', 'node_modules', 'build-static.mjs', 'README.md', 'matches.csv', 'config.json', 'senbatsu.json', 'senbatsu-sample.json', 'senbatsu-forecast.mjs', 'tools', '_work']);
 
 const PREFS = ['北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉','東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫','奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分','宮崎','鹿児島','沖縄'];
 // センバツの地区区分
@@ -474,7 +474,7 @@ function buildSite(data, log = console.log, options = {}) {
       const oppBefore = ratingBefore.get(m).get(g.opponentKey);
       s.games.push({
         date: m.date, tournament: tName(m.tournament_original, m.date), type: m.tournament_type, stage: stageText(m.stage), source: m.source_url || '', result: g.result, opp, scored: g.scored, allowed: g.allowed,
-        before: g.before, after: g.matchAfter, oppBefore, chance: RC.expectation(g.before, oppBefore, ctx.divisor), newTeamBefore: g.preNewTeamTransitions > 0, newTeamAfter: g.postNewTeamTransitions > 0,
+        before: g.before, after: g.matchAfter, oppBefore, chance: RC.winProbability(g.before, oppBefore, RC.effectiveTournamentType(m), ctx), newTeamBefore: g.preNewTeamTransitions > 0, newTeamAfter: g.postNewTeamTransitions > 0,
       });
     }
   }
@@ -699,7 +699,7 @@ function buildSite(data, log = console.log, options = {}) {
       <p class="muted">${cupName}に出場する${list.length}校が、それぞれどこまで勝ち上がるかの確率です。優勝の確率が高い順に並べています。${basis}</p>
       <p class="muted">レーティングだけを使った非公式の独自計算で、結果を断定するものではありません。</p>`;
     const notes = [
-      champion < 0 && `1試合ごとの勝つ確率を、いまのレーティングの差から計算し（<a href="${rel}#method">計算方法</a>）、勝ち上がる順に掛け合わせています。けが、体調、投手の疲れなどは考えていません。四捨五入しているので、優勝の確率を足しても100%ちょうどにならないことがあります。`,
+      champion < 0 && `1試合ごとの勝つ確率を、いまのレーティングから計算し（<a href="${rel}#method">計算方法</a>）、勝ち上がる順に掛け合わせています。けが、体調、投手の疲れなどは考えていません。四捨五入しているので、優勝の確率を足しても100%ちょうどにならないことがあります。`,
       !bracket && `組み合わせは、同じ地区の学校は${firstMeeting.region}、同じ都道府県の学校は${firstMeeting.pref}まで当たらないように作っています（関東と東京は同じ地区として扱っています）。${forced ? '出場校が多くて分けきれない地区は、できるだけ離しています。' : ''}`,
       !list.every(isPublic) && `レーティング${PUBLIC_MIN}未満の学校は、レーティングと順位を載せていません。`,
     ].filter(Boolean).map(t => `
@@ -751,7 +751,7 @@ function buildSite(data, log = console.log, options = {}) {
     <section id="upsets" class="static-section">
       <h2>番狂わせ</h2>
       ${table('<th>順</th><th>試合</th><th>勝つ確率</th><th class="static-wide">大会</th>', upsets.map(({ s, g }, i) => `<tr><td>${i + 1}</td><td class="static-school">${nb(`<span class="match-result-W">○</span> ${school(s)}`)} <strong>${g.scored}-${g.allowed}</strong> ${school(g.opp)}<span class="static-sub">試合前のレーティング ${fmt(g.before)} 対 ${fmt(g.oppBefore)}</span><span class="static-sub static-narrow-only">${event(g)}</span></td><td><strong>${(g.chance * 100).toFixed(1)}%</strong></td><td class="static-wide static-event">${event(g)}</td></tr>`).join(''))}
-      <p class="footnote">「勝つ確率」は、試合前のレーティングの差から計算した、勝った学校の勝率の目安です。低い順に並べています。</p>
+      <p class="footnote">「勝つ確率」は、試合前のレーティングと大会の種類から計算した、勝った学校の勝率の目安です（<a href="${rel}#method">計算方法</a>）。低い順に並べています。</p>
     </section>
     <section id="risers" class="static-section">
       <h2>${season}年秋に伸びた学校</h2>

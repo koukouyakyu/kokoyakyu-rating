@@ -169,9 +169,24 @@
   function isAutumnType(type){return AUTUMN_TYPES.includes(type);}
   function isSummerType(type){return SUMMER_TYPES.includes(type);}
   function expectation(a,b,divisor){return 1/(1+Math.pow(10,-(a-b)/divisor));}
-  // 試合前のレーティングが a の学校が、b の学校に勝つ確率（type は大会の区分）。センバツの勝ち上がり確率で使う
-  // レーティングの更新には使わない。いまは大会の区分に関係なく、更新の期待値と同じ式
-  function winProbability(a,b,type,ctx){return expectation(a,b,ctx.divisor);}
+
+  // ---------- 勝つ確率 ----------
+  // 試合シミュレーター・記録ページの番狂わせ・センバツの勝ち上がり確率で使う。レーティングの更新に使う期待値（expectation と ctx.divisor）とは別の式。
+  // 数字は、2021年7月以降の試合の結果に合うように決めたもの。測り直すときは sh tools/backtest.sh
+  // WIN_DIVISORS：レーティングの差を確率に直す数（大会の区分ごと）。小さいほど、同じ差でも強いほうの学校の確率が高い
+  const WIN_DIVISORS=Object.freeze({
+    autumn_qualifier:54, spring_qualifier:65, summer_qualifier:73,
+    autumn_regional:79, spring_regional:79, meiji_jingu:79, kokuspo:79,
+    spring_koshien_early:121, spring_koshien_final:121, summer_main_early:121, summer_main_final:121
+  });
+  const WIN_STRONG_SLOPE=0.8;     // 両校とも初期値（1500）を超えるときは、低いほうが超えた分のこの倍を上の数に足す（強い学校どうしは、同じ差でも五分に近い）
+  const WIN_QUALIFIER_FLOOR=0.02; // 都道府県の予選では、どんなに差があっても番狂わせをこの割合だけ残す（確率は2%〜98%）
+  // 試合前のレーティングが a の学校が、b の学校に勝つ確率（0〜1）。type は大会の区分（分からないときは地区大会と同じ）
+  function winProbability(a,b,type,ctx){
+    const divisor=(WIN_DIVISORS[type]??WIN_DIVISORS.autumn_regional)+WIN_STRONG_SLOPE*Math.max(0,Math.min(a,b)-ctx.initial);
+    const floor=String(type).endsWith('_qualifier')?WIN_QUALIFIER_FLOOR:0;
+    return floor+(1-2*floor)*expectation(a,b,divisor);
+  }
 
   // ---------- 新チーム移行（平均回帰） ----------
   function transitionTargetYearBeforeMatch(match){
@@ -532,7 +547,7 @@
     ratingConfig, kSettingsFromRows, kForType, retentionRateFrom,
     normalizeSearchText, normalizeJointName, canonicalPref, canonicalTournament, schoolKey,
     schoolNameLookupKey, schoolTargetFromMaster, buildSchoolNameMap, resolveTeamIdentity,
-    isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation, winProbability,
+    isKoshienFinalStage, inferTournamentTypeLegacy, effectiveTournamentType, inferK, isAutumnType, isSummerType, expectation, WIN_DIVISORS, winProbability,
     normalizeMatch, compareMatches, buildRatings,
     hashString, schoolDetailPath, packSchoolDetail, unpackSchoolDetail,
     MATCHES_FORMAT, MATCH_IDS_FORMAT, packMatches, unpackMatches,
