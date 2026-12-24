@@ -238,6 +238,8 @@ function autumnRecord(games, season) {
 }
 
 // ---------- 記録のページ（records/） ----------
+// 登録している試合の始まり（学校ページ・都道府県ページの説明に使う）
+const DATA_SINCE = '2018年春以降';
 // 「2021年夏以降」の試合か（夏の都道府県大会は、早いところで6月下旬に始まる）
 const sinceSummer2021 = g => g.date >= '2021-07-01' || (g.date >= '2021-06-01' && RC.isSummerType(g.type));
 // games（日付の古い順）を、新チームへの移行で区切る。1つが「その年のチーム」（新チームの発足から翌年の夏まで）
@@ -530,7 +532,7 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-hero">
       <p class="eyebrow">SCHOOL PROFILE</p>
       <h1>${esc(s.name)}<span class="static-pref">（${esc(s.pref)}）</span></h1>
-      <p class="muted">2021年夏以降の公式戦 ${s.wins + s.losses + s.draws}試合　${record}</p>
+      <p class="muted">${DATA_SINCE}の公式戦 ${s.wins + s.losses + s.draws}試合　${record}</p>
     </section>
     <div class="stats-row static-stats">
       <div><span>レーティング</span><strong>${fmt(s.rating)}</strong></div>
@@ -577,7 +579,7 @@ function buildSite(data, log = console.log, options = {}) {
       <p><a href="${rel}${prefPath(s.pref)}">${esc(s.pref)}の学校をすべて見る</a></p>
     </section>`;
     const title = `${s.name}（${s.pref}）の高校野球レーティング・全国順位 | 高校野球レーティング`;
-    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。2021年夏以降の公式戦${record}。${chart ? 'レーティングの推移、' : ''}大会別の成績、最近の試合結果${rivals.length ? '、よく対戦する相手との成績' : ''}と${s.pref}での順位を掲載。`;
+    const description = `${s.name}（${s.pref}）のレーティングは${fmt(s.rating)}で全国${s.publicRank}位、${s.pref}${s.prefRank}位。${DATA_SINCE}の公式戦${record}。${chart ? 'レーティングの推移、' : ''}大会別の成績、最近の試合結果${rivals.length ? '、よく対戦する相手との成績' : ''}と${s.pref}での順位を掲載。`;
     const jsonLd = breadcrumbLd([['トップ', SITE], ['都道府県別', SITE + 'prefectures/'], [s.pref, SITE + prefPath(s.pref)], [s.name]]);
     files.set(`${schoolPath(s)}index.html`, page({ rel, title, description, canonical: SITE + schoolPath(s), body, updated, jsonLd }));
     urls.push({ loc: SITE + schoolPath(s), priority: s.publicRank <= 200 ? '0.7' : '0.5', lastmod: lastGameOf(s) || builtDate });
@@ -593,7 +595,7 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-hero">
       <p class="eyebrow">PREFECTURE</p>
       <h1>${esc(pref)}の${nb('高校野球レーティング')}</h1>
-      <p class="muted">${esc(pref)}で2021年夏以降に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
+      <p class="muted">${esc(pref)}で${DATA_SINCE}に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
     </section>
     <div class="table-card"><table class="static-table">
       <thead><tr><th><span class="static-wide">${prefScope(pref)}</span>順位</th><th>学校</th><th>レーティング</th><th class="static-wide">全国順位</th><th class="static-wide">戦績</th><th>直近5試合</th></tr></thead>
