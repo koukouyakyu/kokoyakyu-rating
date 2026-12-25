@@ -1,5 +1,5 @@
 // 予想精度の測定（backtest.mjs など）で共通に使う部品。
-// レーティングの計算は rating-core.js の buildRatings をそのまま使い、ここでは計算し直さない。
+// いまの方式の計算は rating-core.js の buildRatings をそのまま使い、ここでは計算し直さない。前の方式（Elo）は、比べるためにここにだけ残してある。
 // Node.js と、Mac に入っている JavaScript エンジン（jsc）の両方で動くように書いてある。
 import '../rating-core.js';
 
@@ -13,34 +13,8 @@ const readJson = path => JSON.parse(readText(path));
 export const option = (name, fallback) => { const i = args.indexOf(`--${name}`); return i < 0 ? fallback : args[i + 1]; };
 export const flag = name => args.includes(`--${name}`);
 
-// ---------- 比べる設定 ----------
-// rating：レーティングの計算（書いていない項目は、いまのサイトの設定のまま）
-//   divisor 更新式の We の除数 ／ retention 新チームへの継承率 ／ margin 得点差の使い方（MARGINS） ／ kScale 区分ごとのK値の倍率
-// prob：勝つ確率の出し方。'site' ならサイトの winProbability、null なら更新式の We をそのまま使う。
-//   組（group）で書くと、大会区分の組ごとに、合う除数を「決める期間」の試合から求める
-//   slope 強い学校どうしの割引き（使う除数 ＝ 除数 ＋ slope ×（低いほうの学校のレーティング − 1500）。同じ差でも、両校が強いほど五分に近づく）
-//   floor どんなに差があっても残す番狂わせの割合（0.02 なら、確率は2%〜98%になる）
 export const QUALIFIERS = ['autumn_qualifier', 'spring_qualifier', 'summer_qualifier'];
-export const REGIONALS = ['autumn_regional', 'spring_regional', 'meiji_jingu', 'kokuspo'];
 export const KOSHIEN = ['spring_koshien_early', 'spring_koshien_final', 'summer_main_early', 'summer_main_final'];
-export const group = (types, slope = 0, floor = 0) => ({ types, slope, floor });
-export const PLANS = {
-  site: { label: 'いまの式', rating: {}, prob: 'site' },
-  // 勝つ確率に更新式の We をそのまま使う（2026年12月までの出し方）
-  old: { label: '前の式', rating: {}, prob: null },
-  // いまの式と同じ形で、数字だけを「決める期間」で決め直したもの。サイトの数字は「確かめる期間」の試合も使って決めたので、ほかの案と比べるときはこちらを使う
-  now: { label: 'いまの式', rating: {}, prob: [...QUALIFIERS.map(t => group([t], 0.8, 0.02)), group(REGIONALS, 0.8), group(KOSHIEN, 0.8)] },
-  // レーティングの計算式ごと変える案（採用していない）
-  B: { label: 'B案', rating: { divisor: 300, retention: 0.85, margin: 'sqrt' }, prob: [QUALIFIERS, REGIONALS, KOSHIEN].map(types => group(types, 0.2)) },
-};
-// 得点差に応じたK値の倍率。どれも1点差が1倍で、勝った側は必ず上がる
-export const MARGINS = {
-  none: null,
-  sqrt: d => Math.sqrt(d),
-  sqrt10: d => Math.sqrt(Math.min(10, d)),
-  log: d => Math.log2(d + 1),
-  pow7: d => Math.pow(d, 0.7),
-};
 
 // ---------- データ ----------
 // dir：backtest.sh が集めたファイルの場所。matches-compact.json・ratings.json は公開中のもの、辞書は Supabase のもの
@@ -49,89 +23,105 @@ export function loadData(dir, root) {
   const compact = at('matches-compact.json'), published = at('ratings.json');
   const sandbox = {};
   new Function('window', readText(`${root}/config.js`))(sandbox);
-  const rcfg = RC.ratingConfig(sandbox.APP_CONFIG);
   const pages = name => { const all = []; for (let i = 0; ; i++) { const page = at(`${name}.${i}.json`); all.push(...page); if (!page.length) return all; } };
   const names = RC.buildSchoolNameMap(pages('masters'), pages('variants'));
   return {
-    rows: RC.unpackMatches(compact), builtAt: compact.built_at, published, rcfg,
-    kSettings: RC.kSettingsFromRows(published.k_settings),
-    retention: RC.retentionRateFrom(published.settings?.new_team_retention_rate ?? 0.5),
+    rows: RC.unpackMatches(compact), builtAt: compact.built_at, published, rcfg: RC.ratingConfig(sandbox.APP_CONFIG),
     resolveTeamIdentity: (name, pref) => RC.resolveTeamIdentity(names, name, pref),
   };
 }
 
-// ---------- レーティングの計算（rating-core.js の buildRatings） ----------
-export function rate(data, rating = {}) {
-  const kFor = type => RC.kForType(type, data.kSettings, data.rcfg.defaultK) * (rating.kScale?.[type] ?? 1);
-  const margin = MARGINS[rating.margin ?? 'none'];
-  const ctx = {
-    initial: data.rcfg.initial, divisor: rating.divisor ?? data.rcfg.divisor, defaultK: data.rcfg.defaultK, publicMin: data.rcfg.publicMin,
-    kForType: kFor, retentionRate: rating.retention ?? data.retention, resolveTeamIdentity: data.resolveTeamIdentity,
-  };
-  // 得点差を使うときは、試合ごとのK値（手動Kと同じ欄）に倍率をかけたものを渡す
-  const rows = !margin ? data.rows : data.rows.map(m => ({ ...m, k: RC.inferK(m, ctx) * margin(Math.max(1, Math.abs(Number(m.score_a) - Number(m.score_b)))) }));
-  return RC.buildRatings(rows, ctx);
+// ---------- 比べる計算方法 ----------
+// どちらも戻り値は { label, schools, chance }。schools はレーティングの高い順、chance(a, b, type) は、計算の終わった時点で学校キー a が b に勝つ確率
+// rows を渡すと、その試合だけで計算する（大会の直前の値を出すときなど）
+
+// いまの方式（Glicko）。numbers は変えて試す数字（rating-core.js の RATING_NUMBERS と同じ名前。書いていないものは、いまのサイトのまま）
+export function glicko(data, { numbers = {}, rows = data.rows } = {}) {
+  const { schools, map } = RC.buildRatings(rows, { ...data.rcfg, ...numbers, resolveTeamIdentity: data.resolveTeamIdentity });
+  return { label: 'いまの方式', schools, chance: (a, b) => RC.matchOutlook(map.get(a), map.get(b)).chance };
 }
-// 試合ごとに「勝った側 − 負けた側」の試合直前のレーティング差（diff）と、低いほうの学校のレーティング（low）を取り出す（引き分けは draw）
+
+// 前の方式（2026年12月までの Elo）。全校1500から始め、K値は大会ごと、新チームになるたびに1500へ半分近づける
+const ELO_K = { autumn_qualifier: 25, spring_qualifier: 25, summer_qualifier: 25, autumn_regional: 35, spring_regional: 35, kokuspo: 35, meiji_jingu: 50, spring_koshien_early: 50, summer_main_early: 50, spring_koshien_final: 60, summer_main_final: 60 };
+const ELO_WIN = { autumn_qualifier: 54, spring_qualifier: 65, summer_qualifier: 73, autumn_regional: 79, spring_regional: 79, kokuspo: 79, meiji_jingu: 79, spring_koshien_early: 121, summer_main_early: 121, spring_koshien_final: 121, summer_main_final: 121 };
+const eloExpect = (diff, divisor) => 1 / (1 + 10 ** (-diff / divisor));
+// 前の方式の「勝つ確率」。レーティングの更新に使う見込み（除数600）とは別の式だった
+function eloChance(a, b, type) {
+  const floor = QUALIFIERS.includes(type) ? 0.02 : 0;
+  return floor + (1 - 2 * floor) * eloExpect(a - b, (ELO_WIN[type] ?? 79) + 0.8 * Math.max(0, Math.min(a, b) - 1500));
+}
+export function elo(data, { rows = data.rows } = {}) {
+  const map = new Map(), lastSummer = new Map();
+  const list = rows.map(m => RC.normalizeMatch(m, data.resolveTeamIdentity)).sort(RC.compareMatches).map((m, i) => {
+    const keys = [RC.schoolKey(m.team_a, m.pref_a), RC.schoolKey(m.team_b, m.pref_b)], type = RC.effectiveTournamentType(m), year = Number(m.date.slice(0, 4));
+    if (RC.isSummerType(type)) for (const key of keys) lastSummer.set(`${key}|${year}`, i);
+    return { m, keys, type, year };
+  });
+  const schoolOf = (key, name, pref, isJoint) => { if (!map.has(key)) map.set(key, { key, name, pref, isJoint, rating: 1500, team: null, games: [] }); return map.get(key); };
+  const renew = (s, year) => { if (s.team !== null && year > s.team) s.rating = 1500 + (s.rating - 1500) * 0.5 ** (year - s.team); s.team = Math.max(year, s.team ?? year); };
+  list.forEach(({ m, keys, type, year }, i) => {
+    const a = schoolOf(keys[0], m.team_a, m.pref_a, m.joint_a), b = schoolOf(keys[1], m.team_b, m.pref_b, m.joint_b);
+    if (type && type !== 'kokuspo') for (const s of [a, b]) renew(s, RC.isAutumnType(type) ? year : year - 1);
+    const ra = a.rating, rb = b.rating, score = m.score_a > m.score_b ? 1 : m.score_a < m.score_b ? 0 : 0.5, delta = (m.k > 0 ? m.k : ELO_K[type] ?? 25) * (score - eloExpect(ra - rb, 600));
+    for (const [s, o, before, opponentBefore, r] of [[a, b, ra, rb, score], [b, a, rb, ra, 1 - score]]) {
+      s.games.push({ match: m, result: r === 1 ? 'W' : r === 0 ? 'L' : 'D', opponentKey: o.key, opponentPref: o.pref, before, opponentBefore, chance: eloChance(before, opponentBefore, type) });
+    }
+    a.rating += delta; b.rating -= delta;
+    if (RC.isSummerType(type)) for (const s of [a, b]) if (lastSummer.get(`${s.key}|${year}`) === i) { s.team ??= year - 1; renew(s, year); }
+  });
+  return { label: '前の方式', schools: [...map.values()].sort((x, y) => y.rating - x.rating), chance: (a, b, type) => eloChance(map.get(a).rating, map.get(b).rating, type) };
+}
+
+// 試合ごとの予想と結果を、片方の学校（どちらでもよい）から見た形で1つずつ取り出す
+//   p：試合前に付けていた勝つ確率 ／ score：結果（勝ち1・引き分け0.5・負け0） ／ more：新チームになってからその試合までに戦った試合数の、相手との差
 export function pregame(result) {
   const byMatch = new Map();
-  for (const school of result.schools) for (const g of school.games) {
-    let game = byMatch.get(g.match);
-    if (!game) byMatch.set(g.match, game = { date: g.match.date, type: RC.effectiveTournamentType(g.match), draw: g.result === 'D', diff: 0, low: Infinity, seen: false, match: g.match });
-    game.low = Math.min(game.low, g.before);
-    if (g.result === 'W') game.diff += g.before;
-    else if (g.result === 'L') game.diff -= g.before;
-    else { game.diff += game.seen ? -g.before : g.before; game.seen = true; }
+  for (const s of result.schools) {
+    const played = new Map();
+    for (const g of s.games) {
+      const type = RC.effectiveTournamentType(g.match), team = Number(g.match.date.slice(0, 4)) - (RC.isAutumnType(type) ? 0 : 1), n = played.get(team) || 0, game = byMatch.get(g.match);
+      played.set(team, n + 1);
+      if (game) game.more -= n;
+      else byMatch.set(g.match, { date: g.match.date, type, pref: s.pref, opponentPref: g.opponentPref, p: g.chance, score: g.result === 'W' ? 1 : g.result === 'L' ? 0 : 0.5, more: n });
+    }
   }
   return [...byMatch.values()];
 }
-
-// ---------- 勝つ確率 ----------
 export const within = (games, from, to) => games.filter(g => g.date >= from && (!to || g.date < to));
-// rule：{ divisor, slope, floor }（意味は PLANS の説明のとおり）か、サイトの式を使う { site }。戻り値は diff の側（ふつうは実際に勝った側）が勝つ確率
-export const chance = (game, rule) => rule.site
-  ? RC.winProbability(game.low + Math.max(0, game.diff), game.low + Math.max(0, -game.diff), game.type, rule.site)
-  : rule.floor + (1 - 2 * rule.floor) * RC.expectation(game.diff, 0, rule.divisor + rule.slope * Math.max(0, game.low - 1500));
-const clamp = p => Math.min(1 - 1e-9, Math.max(1e-9, p));
-const logLoss = (games, rule) => {
-  let sum = 0;
-  for (const g of games) { const p = clamp(chance(g, rule)); sum -= g.draw ? (Math.log(p) + Math.log(1 - p)) / 2 : Math.log(p); }
-  return sum / games.length;
-};
-// 対数損失が最小になる除数（黄金分割で探す）。差が大きいほど勝つ、という関係が見えないときは上限に近い値になる
-export function fitRule(games, { slope = 0, floor = 0 } = {}) {
-  const ratio = (Math.sqrt(5) - 1) / 2, loss = divisor => logLoss(games, { divisor, slope, floor });
-  let lo = 20, hi = 1500, a = hi - ratio * (hi - lo), b = lo + ratio * (hi - lo), la = loss(a), lb = loss(b);
-  while (hi - lo > 0.01) {
-    if (la < lb) { hi = b; b = a; lb = la; a = hi - ratio * (hi - lo); la = loss(a); }
-    else { lo = a; a = b; la = lb; b = lo + ratio * (hi - lo); lb = loss(b); }
-  }
-  return { divisor: (lo + hi) / 2, slope, floor };
-}
-// plan の確率の出し方を、fitGames（決める期間）から決める。戻り値は 大会区分 → rule
-export function probabilityRules(plan, fitGames, data) {
-  const map = {};
-  if (plan.prob === 'site') { for (const type of Object.keys(RC.TOURNAMENT_TYPES)) map[type] = { site: data.rcfg }; return map; }
-  for (const type of Object.keys(RC.TOURNAMENT_TYPES)) map[type] = { divisor: plan.rating.divisor ?? data.rcfg.divisor, slope: 0, floor: 0 };
-  for (const g of plan.prob || []) { const rule = fitRule(fitGames.filter(x => g.types.includes(x.type)), g); for (const type of g.types) map[type] = rule; }
-  return map;
-}
 
 // ---------- 指標 ----------
-// 的中率：レーティングが上の学校（本命）が勝った割合。引き分けと、試合前のレーティングが同じ試合は除く
+const clamp = p => Math.min(1 - 1e-9, Math.max(1e-9, p));
+const lossOf = g => -(g.score * Math.log(clamp(g.p)) + (1 - g.score) * Math.log(clamp(1 - g.p)));
+// 的中率：本命（勝つ確率が5割を超えていた学校）が勝った割合。引き分けと、ちょうど五分の試合は除く
 // 予想：本命の勝つ確率の平均。ずれ：実際 − 予想（プラスは控えめ、マイナスは強気すぎ）
 // 対数損失：確率の当たり具合（小さいほど良い。五分五分と言い続けると0.693）
-export function measure(games, rules) {
+export function measure(games) {
   let n = 0, hit = 0, predicted = 0, loss = 0;
   for (const g of games) {
-    const p = clamp(chance(g, rules[g.type]));
-    loss -= g.draw ? (Math.log(p) + Math.log(1 - p)) / 2 : Math.log(p);
-    if (g.draw || g.diff === 0) continue;
-    n++; predicted += Math.max(p, 1 - p); if (g.diff > 0) hit++;
+    loss += lossOf(g);
+    if (g.score === 0.5 || g.p === 0.5) continue;
+    n++; predicted += Math.max(g.p, 1 - g.p); if ((g.p > 0.5) === (g.score === 1)) hit++;
   }
   const accuracy = hit / n, mean = predicted / n;
   return { games: games.length, decided: n, accuracy, predicted: mean, gap: accuracy - mean, loss: loss / games.length, error: Math.sqrt(accuracy * (1 - accuracy) / n) };
 }
+// 偏り：[勝つ確率, 結果] の並びの、実際 − 予想（プラスは低く見すぎ、マイナスは高く見すぎ）。error は95%の誤差、z は標準誤差の何倍ずれているか
+export function bias(list) {
+  let sum = 0, variance = 0;
+  for (const [p, score] of list) { sum += score - p; variance += p * (1 - p); }
+  return { games: list.length, gap: sum / list.length, error: 1.96 * Math.sqrt(variance) / list.length, z: sum / Math.sqrt(variance) };
+}
+// 学校の集まり（地区・都道府県）ごとの偏り。nameOf(都道府県) が違う学校どうしの試合だけを、両校の側から数える
+export function biasBy(games, nameOf) {
+  const lists = new Map(), add = (name, p, score) => { if (!lists.has(name)) lists.set(name, []); lists.get(name).push([p, score]); };
+  for (const g of games) {
+    const a = nameOf(g.pref), b = nameOf(g.opponentPref); if (a === b) continue;
+    add(a, g.p, g.score); add(b, 1 - g.p, 1 - g.score);
+  }
+  return new Map([...lists].map(([name, list]) => [name, bias(list)]));
+}
+// 偏り全体の大きさ（z の2乗の和）。偏りが無ければ、集まりの数と同じくらいになる
+export const spread = map => [...map.values()].reduce((sum, b) => sum + b.z ** 2, 0);
 
 // ---------- 表示 ----------
 export const pct = (v, digits = 1) => Number.isFinite(v) ? `${(v * 100).toFixed(digits)}%` : '—';

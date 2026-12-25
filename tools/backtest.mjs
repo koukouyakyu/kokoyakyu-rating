@@ -1,15 +1,15 @@
-// 過去の試合を、それぞれの試合直前のレーティングで予想し直し、的中率と「予想と実際のずれ」を測る。
+// 過去の試合を、それぞれの試合直前のレーティングで予想し直し、的中率・「予想と実際のずれ」・地域や試合数による偏りを測る。
 //
-//   sh tools/backtest.sh             … サイトで使っている勝つ確率の式を、大会の種類ごとに測る
-//   sh tools/backtest.sh --compare   … 前の式・いまの式・B案（レーティングの計算式ごと変える案）を並べる
-//   sh tools/backtest.sh --sweep     … K値・継承率・得点差の使い方を1つずつ変えて比べる
+//   sh tools/backtest.sh             … いまの方式を測る
+//   sh tools/backtest.sh --compare   … 前の方式（2026年12月までの Elo）と並べ、順位の変わり方も出す
+//   sh tools/backtest.sh --sweep     … 計算の数字（rating-core.js の RATING_NUMBERS）を1つずつ変えて比べる
 //
 // 期間を変えるとき（試合が増えたあとに測り直すときなど）
-//   --tune 2021-07-01:2024-07-01     … 確率の数字を決める期間（終わりの日は含まない）
+//   --tune 2021-07-01:2024-07-01     … 数字を決める期間（終わりの日は含まない）
 //   --eval 2024-07-01:               … 確かめる期間（終わりを空けると最新まで）
 //
 // 結果は Markdown の表で出る。ファイルに残すときは「> 結果.md」を付ける。サイトや Supabase には何も書き込まない。
-import { loadData, rate, pregame, within, chance, measure, probabilityRules, fitRule, group, table, print, pct, points, count, option, flag, PLANS, QUALIFIERS, REGIONALS, KOSHIEN } from './backtest-lib.mjs';
+import { loadData, glicko, elo, pregame, within, measure, bias, biasBy, spread, table, print, pct, points, count, option, flag, QUALIFIERS, KOSHIEN } from './backtest-lib.mjs';
 
 const RC = globalThis.KokoyakyuRatingCore;
 const data = loadData(option('data'), option('root'));
@@ -17,6 +17,7 @@ const period = (name, fallback) => { const [from, to] = String(option(name, fall
 const tune = period('tune', '2021-07-01:2024-07-01'), evalp = period('eval', '2024-07-01:');
 if (!tune.to || tune.to > evalp.from) throw new Error('決める期間（--tune）は、確かめる期間（--eval）より前に終わるようにしてください');
 const show = p => `${p.from}〜${p.to ? `${p.to}の前日` : '最新'}`;
+const run = result => ({ ...result, games: pregame(result) });
 
 const CLASSES = [
   ['すべて', null],
@@ -25,110 +26,122 @@ const CLASSES = [
   ['甲子園', KOSHIEN], ['　センバツ', KOSHIEN.slice(0, 2)], ['　夏の甲子園', KOSHIEN.slice(2)],
 ];
 const pick = (games, types) => types ? games.filter(g => types.includes(g.type)) : games;
+const region = RC.senbatsuRegion, same = v => v;
 
-// ---------- 計算 ----------
-const runs = new Map(); // 同じレーティングの計算は1回だけにする
-function run(plan) {
-  const key = JSON.stringify(plan.rating);
-  if (!runs.has(key)) { const result = rate(data, plan.rating); runs.set(key, { result, games: pregame(result) }); }
-  const { result, games } = runs.get(key);
-  return { plan, result, games, rules: probabilityRules(plan, within(games, tune.from, tune.to), data) };
-}
-
+// ---------- 表 ----------
 // 計算が公開中のレーティングと一致するか（一致しなければ、下の数字はいまのサイトの成績ではない）
 function checkPublished(result) {
-  const { columns, rows } = data.published, at = name => columns.indexOf(name);
+  const { columns, rows, meta } = data.published, at = name => columns.indexOf(name);
+  if (Number(meta?.cache_version || 0) < RC.RATING_VERSION) return print('公開中のサイトは、まだ前の計算方法の値です（照合は、サイトを作り直したあとにできます）。');
   const byKey = new Map(result.schools.map(s => [s.key, s.rating]));
-  const same = rows.filter(r => Math.abs((byKey.get(RC.schoolKey(String(r[at('school_name')]).trim(), RC.canonicalPref(r[at('prefecture')]))) ?? NaN) - r[at('rating')]) < 1e-3).length;
-  print(`公開中のレーティングとの照合：${count(rows.length)}校中 ${count(same)}校が一致${same === rows.length ? '' : '（※一致しない学校があります。サイトを作り直したあとに測り直してください）'}`);
+  const matched = rows.filter(r => Math.abs((byKey.get(RC.schoolKey(String(r[at('school_name')]).trim(), RC.canonicalPref(r[at('prefecture')]))) ?? NaN) - r[at('rating')]) < 1e-3).length;
+  print(`公開中のレーティングとの照合：${count(rows.length)}校中 ${count(matched)}校が一致${matched === rows.length ? '' : '（※一致しない学校があります。サイトを作り直したあとに測り直してください）'}`);
 }
 
-function accuracyTable(title, run_, games) {
-  print(`### ${title}\n`);
-  table(['大会の種類', '試合', '的中率', '予想の平均', 'ずれ（pt）', '対数損失'], CLASSES.map(([label, types]) => {
-    const m = measure(pick(games, types), run_.rules);
-    return [label, count(m.games), `${pct(m.accuracy)}${m.decided < 1000 ? ` ±${(m.error * 196).toFixed(0)}` : ''}`, pct(m.predicted), points(m.gap), Number.isFinite(m.loss) ? m.loss.toFixed(4) : '—'];
+function accuracyTable(runs, p) {
+  print(`### 当たり具合：${show(p)}\n`);
+  const several = runs.length > 1, head = r => several ? `${r.label}：` : '', lists = runs.map(r => within(r.games, p.from, p.to));
+  table(['大会の種類', '試合', ...runs.flatMap(r => [`${head(r)}的中率`, `${head(r)}ずれ（pt）`, `${head(r)}対数損失`])], CLASSES.map(([label, types]) => {
+    const all = lists.map(games => measure(pick(games, types)));
+    return [label, count(all[0].games), ...all.flatMap(m => [`${pct(m.accuracy)}${m.decided < 1000 ? ` ±${(m.error * 196).toFixed(0)}` : ''}`, points(m.gap), Number.isFinite(m.loss) ? m.loss.toFixed(4) : '—'])];
   }));
 }
 
 // 「60%」と言った試合で、本当に60%勝っているか
-function reliabilityTable(list, games) {
-  const bins = [[.5, .55], [.55, .6], [.6, .7], [.7, .8], [.8, .9], [.9, .95], [.95, 1.01]];
-  print('### 予想した確率ごとの、実際に勝った割合\n');
-  table(['本命の予想', ...list.flatMap(r => [`${r.plan.label}：実際`, '試合'])], bins.map(([lo, hi]) => [`${Math.round(lo * 100)}〜${Math.min(100, Math.round(hi * 100))}%`, ...list.flatMap(r => {
-    const inBin = games(r).filter(g => { if (g.draw || g.diff === 0) return false; const c = chance(g, r.rules[g.type]), p = Math.max(c, 1 - c); return p >= lo && p < hi; });
-    return [inBin.length ? pct(inBin.filter(g => g.diff > 0).length / inBin.length, 0) : '—', count(inBin.length)];
+function reliabilityTable(runs) {
+  const bins = [[.5, .55], [.55, .6], [.6, .7], [.7, .8], [.8, .9], [.9, .95], [.95, 1.01]], lists = runs.map(r => within(r.games, tune.from).filter(g => g.score !== 0.5 && g.p !== 0.5));
+  print(`### 予想した確率ごとの、実際に勝った割合：${show({ from: tune.from })}\n`);
+  table(['本命の予想', ...runs.flatMap(r => [`${r.label}：予想の平均`, '実際', '試合'])], bins.map(([lo, hi]) => [`${Math.round(lo * 100)}〜${Math.min(100, Math.round(hi * 100))}%`, ...lists.flatMap(list => {
+    const m = measure(list.filter(g => { const p = Math.max(g.p, 1 - g.p); return p >= lo && p < hi; }));
+    return [pct(m.predicted), pct(m.accuracy), count(m.games)];
   })]));
 }
 
-// ---------- 出力 ----------
-// --sweep は backtest.sh が3つに分けて同時に走らせる（--part 1/3 など）。見出しは最初の1つだけが出す
-const [part, parts] = String(option('part', '1/1')).split('/').map(Number);
-const now = flag('sweep') && part > 1 ? null : run(PLANS.site);
-if (now) {
-  print(`# 予想精度の測定\n\n${count(now.games.length)}試合（${data.builtAt} に集計したデータ）。`);
-  checkPublished(now.result);
-  print('的中率＝レーティングが上の学校（本命）が勝った割合。ずれ＝実際−予想（＋は控えめ、−は強気すぎ）。±は標本の少ない区分の95%の誤差（pt）。\n');
+// 都道府県ごとの、1つの新チーム（合同チームを除く）が1年に戦う公式戦の平均。測る期間に始まった年度のうち、終わったものだけを数える
+function gamesPerYear(result) {
+  const from = Number(tune.from.slice(0, 4)), to = Number(result.games.reduce((last, g) => g.date > last ? g.date : last, '').slice(0, 4)), sums = new Map();
+  for (const s of result.schools) {
+    if (s.isJoint) continue;
+    const years = new Map();
+    for (const g of s.games) { const team = Number(g.match.date.slice(0, 4)) - (RC.isAutumnType(RC.effectiveTournamentType(g.match)) ? 0 : 1); if (team >= from && team < to) years.set(team, (years.get(team) || 0) + 1); }
+    const sum = sums.get(s.pref) || [0, 0]; for (const n of years.values()) { sum[0] += n; sum[1]++; } sums.set(s.pref, sum);
+  }
+  return new Map([...sums].map(([pref, [games, teams]]) => [pref, games / teams]));
+}
+// 地域のレベルの差や試合数の差が、予想に偏りとして残っていないか
+function biasTables(runs) {
+  const lists = runs.map(r => within(r.games, tune.from)), cell = b => b ? `${points(b.gap)} ±${(b.error * 100).toFixed(1)}` : '—';
+  print(`## 偏り：${show({ from: tune.from })}\n\n数字は「実際の勝率 − 予想」（pt）と95%の誤差。＋は低く見すぎ、−は高く見すぎ。\n`);
+  print('### 地区ごと（地区をまたぐ試合）\n');
+  const regions = lists.map(games => biasBy(games, region));
+  table(['地区', '試合', ...runs.map(r => r.label)], RC.SENBATSU_REGIONS.map(([name]) => [name, count(regions[0].get(name)?.games || 0), ...regions.map(map => cell(map.get(name)))]));
+  const prefs = lists.map(games => biasBy(games, same));
+  print('### 都道府県ごと（都道府県をまたぐ試合）\n');
+  table(['', ...runs.map(r => r.label)], [
+    [`偏り全体の大きさ（偏りが無ければ${prefs[0].size}前後）`, ...prefs.map(map => spread(map).toFixed(1))],
+    ['誤差の範囲を超えてずれている都道府県', ...prefs.map(map => [...map].filter(([, b]) => Math.abs(b.z) > 1.96).sort((x, y) => Math.abs(y[1].z) - Math.abs(x[1].z)).map(([name, b]) => `${name} ${points(b.gap)}`).join('、') || 'なし')],
+  ]);
+  print('### 1校あたりの年間試合数の差（都道府県をまたぐ試合。年間試合数の多い都道府県の側から見た数字）\n');
+  const perYear = gamesPerYear(runs[0]), byPref = [...perYear].sort((x, y) => x[1] - y[1]), end = ([name, n]) => `${name} ${n.toFixed(1)}試合`;
+  print(`1つの新チームが戦う公式戦は、都道府県の平均で ${end(byPref[0])}〜${end(byPref.at(-1))}。\n`);
+  const gaps = lists.map(games => games.filter(g => g.pref !== g.opponentPref).map(g => { const d = perYear.get(g.pref) - perYear.get(g.opponentPref); return { d: Math.abs(d), pair: d > 0 ? [g.p, g.score] : [1 - g.p, 1 - g.score] }; }));
+  table(['年間試合数の差', '試合', ...runs.map(r => r.label)], [[.5, 1.5], [1.5, 3], [3, Infinity]].map(([lo, hi]) => {
+    const all = gaps.map(list => bias(list.filter(x => x.d >= lo && x.d < hi).map(x => x.pair)));
+    return [hi === Infinity ? `${lo}試合以上` : `${lo}〜${hi}試合`, count(all[0].games), ...all.map(cell)];
+  }));
+  print('### 新チームになってからの試合数の差（試合数の多い側から見た数字）\n');
+  const bins = [[1, 2], [3, 5], [6, 9], [10, Infinity]], moreSide = (games, inter, lo, hi) => games.filter(g => (g.pref !== g.opponentPref) === inter && Math.abs(g.more) >= lo && Math.abs(g.more) <= hi).map(g => g.more > 0 ? [g.p, g.score] : [1 - g.p, 1 - g.score]);
+  table(['試合数の差', ...['都道府県の中', '都道府県をまたぐ'].flatMap(where => [`${where}：試合`, ...runs.map(r => r.label)])], bins.map(([lo, hi]) => [hi === Infinity ? `${lo}試合以上` : `${lo}〜${hi}試合`, ...[false, true].flatMap(inter => {
+    const all = lists.map(games => bias(moreSide(games, inter, lo, hi)));
+    return [count(all[0].games), ...all.map(cell)];
+  })]));
 }
 
-if (flag('compare')) {
-  const list = [run(PLANS.old), run(PLANS.now), run(PLANS.B)];
-  const evalGames = r => within(r.games, evalp.from, evalp.to);
-  print(`確率の数字を決める期間：${show(tune)}　／　確かめる期間：${show(evalp)}\n「いまの式」も、サイトの数字ではなく、決める期間だけで決め直した数字で比べている。\n`);
-  // 「強い学校どうし」は、いまのレーティングで両校とも1550以上の試合（どの案でも同じ試合を比べる）
-  const strong = new Set(now.games.filter(g => g.low >= 1550).map(g => g.match.created_at));
-  const classes = CLASSES.flatMap(([label, types]) => [[label, types, null], ...(types === QUALIFIERS ? [['　強い学校どうし（両校1550以上）', types, strong]] : [])]);
-  print('## 確かめる期間の成績\n');
-  table(['大会の種類', '試合', ...list.map(r => `${r.plan.label}：的中率`), ...list.map(r => `${r.plan.label}：ずれ`), ...list.map(r => `${r.plan.label}：対数損失`)], classes.map(([label, types, only]) => {
-    const m = list.map(r => measure(pick(evalGames(r), types).filter(g => !only || only.has(g.match.created_at)), r.rules));
-    return [label, count(m[0].games), ...m.map(x => `${pct(x.accuracy)}${x.decided < 1000 ? ` ±${(x.error * 196).toFixed(0)}` : ''}`), ...m.map(x => points(x.gap)), ...m.map(x => x.loss.toFixed(4))];
-  }));
-  reliabilityTable(list, evalGames);
-
-  print('## ランキングへの影響\n');
-  const isPage = s => s.rating >= data.rcfg.publicMin && !s.isJoint;
-  table(['', ...list.map(r => r.plan.label)], [
-    ['ランキングの掲載（1500以上）', ...list.map(r => `${count(r.result.publicSchools.length)}校`)],
-    ['学校ページ（合同チームを除く）', ...list.map(r => `${count(r.result.schools.filter(isPage).length)}校`)],
-    ['1位のレーティング', ...list.map(r => r.result.schools[0].rating.toFixed(0))],
-    ['20位のレーティング', ...list.map(r => r.result.schools[19].rating.toFixed(0))],
+// 前の方式から、ランキングがどう変わるか
+function rankingTables(before, after) {
+  const listed = r => r.schools.filter(s => s.rating >= data.rcfg.publicMin), lists = [before, after].map(listed), ranks = lists.map(list => new Map(list.map((s, i) => [s.key, i + 1])));
+  print('## ランキングの変わり方\n');
+  table(['', before.label, after.label], [
+    ['掲載する学校（1500以上）', ...lists.map(l => `${count(l.length)}校`)],
+    ...[1, 20, 100].map(n => [`${n}位のレーティング`, ...lists.map(l => l[n - 1].rating.toFixed(0))]),
+    ...RC.SENBATSU_REGIONS.map(([name]) => [`上位100校のうち ${name}`, ...lists.map(l => `${l.slice(0, 100).filter(s => region(s.pref) === name).length}校`)]),
   ]);
-  const B = list[2], rankNow = new Map(now.result.publicSchools.map(s => [s.key, s])), rankB = new Map(B.result.publicSchools.map(s => [s.key, s]));
-  const gone = now.result.publicSchools.filter(s => !rankB.has(s.key)).length, added = B.result.publicSchools.filter(s => !rankNow.has(s.key)).length;
-  print(`B案では ${count(added)}校が新しく載り、${count(gone)}校が載らなくなる。\n`);
-  print('### 全国上位20校（いまの式とB案）\n');
-  const keys = [...new Set([...now.result.publicSchools.slice(0, 20), ...B.result.publicSchools.slice(0, 20)].map(s => s.key))];
-  table(['学校', 'いま', 'B案', '順位の動き', 'レーティング（いま→B案）'], keys.map(k => [rankNow.get(k), rankB.get(k)]).sort((x, y) => (x[0]?.publicRank ?? 1e9) - (y[0]?.publicRank ?? 1e9)).map(([a, b]) => {
-    const s = a || b, move = a && b ? a.publicRank - b.publicRank : 0;
-    return [`${s.name}（${s.pref}）`, a ? `${a.publicRank}位` : '圏外', b ? `${b.publicRank}位` : '圏外', move > 0 ? `↑${move}` : move < 0 ? `↓${-move}` : '→', `${a ? a.rating.toFixed(0) : '—'} → ${b ? b.rating.toFixed(0) : '—'}`];
-  }));
+  print('### 上位20校\n');
+  const both = new Map([...lists[0].slice(0, 20), ...lists[1].slice(0, 20)].map(s => [s.key, s])), place = n => n ? `${n}位` : '圏外';
+  table(['学校', before.label, after.label], [...both.values()].sort((x, y) => (ranks[1].get(x.key) ?? 1e9) - (ranks[1].get(y.key) ?? 1e9)).map(s => [`${s.name}（${s.pref}）`, ...ranks.map(r => place(r.get(s.key)))]));
+}
 
-  print(`## 数字を決め直すときの値（確かめる期間も含めた、${tune.from} 以降の全試合で決めたもの）\n`);
-  table(['案', '区分', 'サイトの除数', '決め直した除数', '割引き', '確率の範囲', '試合'], list.slice(1).flatMap(r => r.plan.prob.map(g => {
-    const games = within(r.games, tune.from).filter(x => g.types.includes(x.type)), rule = fitRule(games, g);
-    return [r.plan.label, g.types.map(t => RC.TOURNAMENT_TYPES[t].label).join('・'), r.plan === PLANS.now ? RC.WIN_DIVISORS[g.types[0]] : '—', rule.divisor.toFixed(0), rule.slope.toFixed(1), `${pct(rule.floor, 0)}〜${pct(1 - rule.floor, 0)}`, count(games.length)];
-  })));
-} else if (flag('sweep')) {
-  // 1つずつ変えて比べる。確率の数字は、どの設定も同じ3区分で「決める期間」に合わせる
-  const three = [QUALIFIERS, REGIONALS, KOSHIEN].map(types => group(types)), S = (label, rating) => ({ label, rating, prob: three });
-  const scale = (types, v) => Object.fromEntries(types.map(t => [t, v]));
-  const groups = [
-    ['K値（更新式の除数を下げる＝K値を上げるのと同じ働き）', [S('いまのまま', {}), S('2倍', { divisor: 300 }), S('4倍', { divisor: 150 })]],
-    ['大会ごとのK値の比率', [S('地区・全国も予選と同じK値', { kScale: { ...scale(['autumn_regional', 'spring_regional', 'kokuspo'], 25 / 35), ...scale(['meiji_jingu', 'spring_koshien_early', 'summer_main_early'], .5), ...scale(['spring_koshien_final', 'summer_main_final'], 25 / 60) } }), S('全国だけ2倍', { kScale: scale(['meiji_jingu', ...KOSHIEN], 2) }), S('秋だけ1.4倍', { kScale: scale(['autumn_qualifier'], 1.4) })]],
-    ['継承率', [S('70%', { retention: .7 }), S('85%', { retention: .85 }), S('100%', { retention: 1 })]],
-    ['得点差（継承率はいまのまま）', [S('√得点差', { margin: 'sqrt' }), S('得点差の0.7乗', { margin: 'pow7' }), S('対数', { margin: 'log' })]],
-    ['組み合わせ', [S('継承率85%＋√得点差', { retention: .85, margin: 'sqrt' }), S('継承率85%＋√得点差＋除数300（B案）', PLANS.B.rating), S('継承率100%＋得点差の0.7乗＋除数350', { retention: 1, margin: 'pow7', divisor: 350 })]],
-  ];
-  if (now) print(`確率の数字を決める期間：${show(tune)}　／　確かめる期間：${show(evalp)}\n`);
-  for (const [title, plans] of groups.filter((_, i) => Math.floor(i * parts / groups.length) === part - 1)) {
-    print(`### ${title}\n`);
-    table(['設定', '決める期間：的中率', '対数損失', '確かめる期間：的中率', 'ずれ', '対数損失', '甲子園の的中率', '1500以上'], plans.map(plan => {
-      const r = run(plan), a = measure(within(r.games, tune.from, tune.to), r.rules), ev = within(r.games, evalp.from, evalp.to), b = measure(ev, r.rules), k = measure(pick(ev, KOSHIEN), r.rules);
-      runs.delete(JSON.stringify(plan.rating)); // 1設定ごとに捨てる（全部残すとメモリを使いすぎる）
-      return [plan.label, pct(a.accuracy), a.loss.toFixed(4), pct(b.accuracy), points(b.gap), b.loss.toFixed(4), pct(k.accuracy), `${count(r.result.publicSchools.length)}校`];
-    }));
+// ---------- 数字を1つずつ変えて比べる ----------
+const N = RC.RATING_NUMBERS;
+const SWEEP = [
+  ['いまのまま', {}],
+  ['新チームで広げる RD を 60 に', { newTeamRd: 60 }], ['新チームで広げる RD を 100 に', { newTeamRd: 100 }],
+  ['都道府県・地区の水準を使わない', { prefRd: 0, prefYearlyRd: 0, regionRd: 0, regionYearlyRd: 0, levelPull: 0 }],
+  ['水準の RD をすべて半分に', { prefRd: N.prefRd / 2, prefYearlyRd: N.prefYearlyRd / 2, regionRd: N.regionRd / 2, regionYearlyRd: N.regionYearlyRd / 2 }],
+  ['水準の RD をすべて2倍に', { prefRd: N.prefRd * 2, prefYearlyRd: N.prefYearlyRd * 2, regionRd: N.regionRd * 2, regionYearlyRd: N.regionYearlyRd * 2 }],
+  ['上位校の平均を近づけない', { levelPull: 0 }], ['上位校の平均を2割近づける', { levelPull: 0.2 }], ['比べる上位校を4校に', { levelTop: 4 }], ['比べる上位校を16校に', { levelTop: 16 }],
+  ['合同チームも1500から', { jointInitial: 1500 }],
+];
+// backtest.sh が3つに分けて同時に走らせる（--part 1/3 など）。見出しは最初の1つだけが出す
+function sweep() {
+  const [part, parts] = String(option('part', '1/1')).split('/').map(Number), size = Math.ceil(SWEEP.length / parts);
+  const head = ['設定', '決める期間：的中率', '対数損失', '確かめる期間：的中率', '対数損失', '県をまたぐ試合の対数損失', '地区の偏り', '都道府県の偏り', '掲載する学校'];
+  if (part === 1) print(`# 計算の数字を変えたときの比較\n\n決める期間：${show(tune)}　／　確かめる期間：${show(evalp)}\n県をまたぐ試合の対数損失と偏りは、2つの期間を合わせたもの。偏りは、地区なら10、都道府県なら47に近いほど小さい。\n\n| ${head.join(' | ')} |\n|${head.map((_, i) => i ? '--:' : ':--').join('|')}|`);
+  for (const [label, numbers] of SWEEP.slice((part - 1) * size, part * size)) {
+    const r = run(glicko(data, { numbers })), a = measure(within(r.games, tune.from, tune.to)), b = measure(within(r.games, evalp.from, evalp.to)), all = within(r.games, tune.from), inter = measure(all.filter(g => g.pref !== g.opponentPref));
+    print(`| ${[label, pct(a.accuracy), a.loss.toFixed(4), pct(b.accuracy), b.loss.toFixed(4), inter.loss.toFixed(4), spread(biasBy(all, region)).toFixed(1), spread(biasBy(all, same)).toFixed(1), `${count(r.schools.filter(s => s.rating >= data.rcfg.publicMin).length)}校`].join(' | ')} |`);
   }
-} else {
-  for (const p of [{ from: tune.from, to: null }, evalp]) accuracyTable(`いまの式：${show(p)}`, now, within(now.games, p.from, p.to));
-  reliabilityTable([now], r => within(r.games, tune.from));
+}
+
+// ---------- 出力 ----------
+if (flag('sweep')) sweep();
+else {
+  const now = run(glicko(data)), runs = flag('compare') ? [run(elo(data)), now] : [now];
+  print(`# 予想精度の測定\n\n${count(now.games.length)}試合（${data.builtAt} に集計したデータ）。`);
+  checkPublished(now);
+  print('的中率＝本命（勝つ確率が高いほうの学校）が勝った割合。ずれ＝実際−予想（＋は控えめ、−は強気すぎ）。±は標本の少ない区分の95%の誤差（pt）。\n');
+  for (const p of [tune, evalp]) accuracyTable(runs, p);
+  reliabilityTable(runs);
+  biasTables(runs);
+  if (runs.length > 1) rankingTables(...runs);
 }
