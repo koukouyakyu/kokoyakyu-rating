@@ -280,6 +280,8 @@ tr.is-top .rating-plot i { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; b
 }
 .profile-top h3 { font-size: 2rem; }
 .rating-big strong { font-family: var(--serif); font-size: 3.2rem; font-weight: 700; letter-spacing: 0; }
+/* レーティングの下に添える RD（「誤差の目安 ±98」） */
+.rating-rd { display: block; margin-top: 6px; color: var(--muted); font-size: 0.78rem; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stats-row { border: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); border-radius: 0; }
 .stats-row > div { padding: 10px 14px 12px 0; border-right: 0; }
 .stats-row strong { font-family: var(--serif); font-size: 1.2rem; }
@@ -478,15 +480,14 @@ footer { background: none; }
 .chart-date-label, .rank-chart-label { font-size: 12px; font-variant-numeric: tabular-nums; }
 .chart-label { font-variant-numeric: tabular-nums; }
 .chart-dot { fill: var(--paper); stroke: var(--ivy); stroke-width: 1.6; }
-.chart-regression-dot { stroke-width: 1.8; }
 .chart-peak-dot { fill: var(--ivy); stroke: var(--paper); stroke-width: 2; }
 .chart-peak-label { fill: var(--ink); stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-size: 12px; font-weight: 700; }
 .chart-cursor { pointer-events: none; }
 .chart-cursor line { stroke: var(--ink); stroke-width: 1; opacity: 0.5; }
 .chart-cursor circle { fill: var(--ivy); stroke: var(--paper); stroke-width: 2; }
-.history-chart-legend .history-chart-hint { flex-basis: 100%; }
+.history-chart-legend .history-chart-hint { display: block; flex-basis: 100%; }
 .history-range-status { font-weight: 500; }
-.history-legend-normal, .history-legend-regression { width: 8px; height: 8px; border-width: 1.6px; }
+.history-legend-normal { width: 8px; height: 8px; border-width: 1.6px; }
 
 .chart-tooltip {
   position: fixed;
@@ -556,10 +557,8 @@ tbody tr:last-child th { border-bottom: 0; }
 .sim-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 40px; }
 .sim-side { min-width: 0; min-inline-size: 0; margin: 0; border: 0; padding: 0; }
 .sim-side legend { margin-bottom: 6px; padding: 0; font-size: 0.84rem; font-weight: 700; }
-.sim-rating, .sim-type { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.84rem; white-space: nowrap; }
-.sim-rating { margin-top: 8px; }
+.sim-rating { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 0.84rem; white-space: nowrap; }
 .sim-rating input { width: 7.5em; font-variant-numeric: tabular-nums; }
-.sim-type select { width: auto; }
 .sim-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 16px; }
 .sim-picker-note { flex: 1 1 320px; margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.6; }
 .sim-result { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
@@ -616,8 +615,6 @@ tbody tr:last-child th { border-bottom: 0; }
   .rank-compare-table .table-card table { width: max-content; min-width: 100%; }
 
   .sim-sides { grid-template-columns: 1fr; }
-  .sim-type { flex: 1 1 100%; min-width: 0; }
-  .sim-type select { flex: 1 1 auto; min-width: 0; }
   .sim-result .table-card table, .year-records .table-card table { min-width: 0; }
   .sim-table th, .sim-table td { padding-right: 8px; }
   .sim-table td strong, .sim-table td span { display: block; }
