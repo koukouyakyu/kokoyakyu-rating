@@ -207,43 +207,27 @@
   async function fetchAllMatches(){
     const staticRows=await fetchStaticMatches();
     if(staticRows)return staticRows;
-    const columnsFor=(useTags)=>useTags
-      ?'id,date,tournament,tournament_type,stage,team_a,pref_a,score_a,team_b,pref_b,score_b,k,source_url,created_at'
-      :'id,date,tournament,stage,team_a,pref_a,score_a,team_b,pref_b,score_b,k,source_url,created_at';
-
-    async function fetchMode(useTags){
-      const columns=columnsFor(useTags);
-      const first=await state.client.from('matches').select(columns,{count:'exact'}).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(0,PAGE_SIZE-1);
-      if(first.error)throw first.error;
-      const firstRows=first.data||[];
-      const total=Number(first.count);
-      if(Number.isFinite(total)&&total>firstRows.length){
-        const ranges=[];
-        for(let from=PAGE_SIZE;from<total;from+=PAGE_SIZE)ranges.push([from,Math.min(from+PAGE_SIZE-1,total-1)]);
-        const pages=[];
-        const CONCURRENCY=4;
-        for(let i=0;i<ranges.length;i+=CONCURRENCY){
-          const batch=ranges.slice(i,i+CONCURRENCY);
-          const responses=await Promise.all(batch.map(([from,to])=>state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,to)));
-          for(const response of responses){if(response.error)throw response.error;pages.push(...(response.data||[]));}
-        }
-        return [...firstRows,...pages];
+    const columns='id,date,tournament,tournament_type,stage,team_a,pref_a,score_a,team_b,pref_b,score_b,k,source_url,created_at';
+    // 1ページ分を読む。受信が途中で切れると、supabase-js は壊れた本文をそのまま error.message に入れて返すか、行が無いまま成功として返す。
+    // 足りない内容で計算すると、ずれたレーティングを公開してしまうので、行数まで確かめる。そろわないときは2回まで読み直し、それでもだめならエラーにする（計算も保存もしない）
+    async function fetchPage(from,total=null){
+      const size=total===null?PAGE_SIZE:Math.min(PAGE_SIZE,total-from);
+      for(let attempt=0;attempt<3;attempt++){
+        if(attempt)await new Promise(resolve=>setTimeout(resolve,attempt*1000));
+        const res=await state.client.from('matches').select(columns,total===null?{count:'exact'}:{}).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,from+size-1);
+        if(res.error&&res.status>=400)throw res.error; // サーバーが断ったときは、読み直しても変わらない
+        const rows=res.data||[],count=total??res.count;
+        if(!res.error&&Number.isInteger(count)&&rows.length===Math.min(size,count-from))return {rows,count};
+        console.warn(`試合データを最後まで受信できませんでした（${from+1}件目から）。`);
       }
-      if(firstRows.length<PAGE_SIZE)return firstRows;
-      let all=[...firstRows],from=PAGE_SIZE;
-      while(true){
-        const response=await state.client.from('matches').select(columns).order('date',{ascending:true}).order('created_at',{ascending:true}).order('id',{ascending:true}).range(from,from+PAGE_SIZE-1);
-        if(response.error)throw response.error;
-        const rows=response.data||[];all.push(...rows);if(rows.length<PAGE_SIZE)break;from+=PAGE_SIZE;
-      }
-      return all;
+      throw new Error('試合データを最後まで受信できませんでした。');
     }
-
-    try{return await fetchMode(true);}
-    catch(error){
-      if(/tournament_type/i.test(error?.message||''))return fetchMode(false);
-      throw error;
+    const {rows,count}=await fetchPage(0),CONCURRENCY=4;
+    for(let from=PAGE_SIZE;from<count;from+=PAGE_SIZE*CONCURRENCY){
+      const starts=Array.from({length:CONCURRENCY},(_,i)=>from+i*PAGE_SIZE).filter(start=>start<count);
+      for(const page of await Promise.all(starts.map(start=>fetchPage(start,count))))rows.push(...page.rows);
     }
+    return rows;
   }
   async function fetchRatingCacheMeta(){
     if(!state.client)return {data:null,error:new Error('Supabase client unavailable')};
@@ -397,6 +381,11 @@
         if(!dictOk&&(state.cacheMode||isAdmin())){
           setDataStatus(cacheStatusLabel());
           showSetupNotice(isAdmin()?'学校名・大会名の辞書を読み込めなかったため、計算を中止しました。公開中のレーティングは変わっていません。時間をおいて、もう一度お試しください。':'学校名の辞書を読み込めなかったため、過去の日付のランキングや順位の推移などを計算できませんでした。時間をおいて、もう一度お試しください。');
+          return false;
+        }
+        if(isAdmin()&&!await ensureLiveSettings()){
+          setDataStatus(cacheStatusLabel());
+          showSetupNotice('K係数と新チーム継承率の設定を読み込めなかったため、計算を中止しました。公開中のレーティングは変わっていません。時間をおいて、もう一度お試しください。');
           return false;
         }
         state.matches=matches;state.missingTournamentTypeCount=matches.filter(m=>!m.tournament_type).length;
@@ -1461,23 +1450,30 @@
     const request=Promise.resolve(state.client.from('site_settings').select('*').eq('id',1).maybeSingle());
     if(!window.KOKOYAKYU_SITE_SETTINGS_REQUEST)window.KOKOYAKYU_SITE_SETTINGS_REQUEST=request;
     const {data,error}=await request;
-    if(error){
-      console.warn('site_settings unavailable:',error.message);
+    if(error||!data){
+      console.warn('site_settings unavailable:',error?.message);
       // data/ratings.json の公開設定を使っているときは、そのまま残す（既定値に戻すと非公開の機能が見えてしまう）
       if(state.settingsSource!=='static'){state.settings={...DEFAULT_SITE_SETTINGS};state.settingsSource='default';}
       state.settingsAvailable=false;renderStaticConfig();applyPublicVisibility();return;
     }
-    state.settings={...DEFAULT_SITE_SETTINGS,...(data||{})};state.settingsSource='live';state.settingsAvailable=true;renderStaticConfig();applyPublicVisibility();
+    state.settings={...DEFAULT_SITE_SETTINGS,...data};state.settingsSource='live';state.settingsAvailable=true;renderStaticConfig();applyPublicVisibility();
   }
   async function loadTournamentKSettings(){
     if(!state.client)return;
     const {data,error}=await state.client.from('tournament_k_settings').select('type,label,k');
-    if(error){
-      console.warn('tournament_k_settings unavailable:',error.message);
+    if(error||!data?.length){
+      console.warn('tournament_k_settings unavailable:',error?.message);
       if(state.kSettingsSource!=='static'){state.kSettings={...DEFAULT_K_SETTINGS};state.kSettingsSource='default';}
       state.kSettingsAvailable=false;renderStaticConfig();return;
     }
     state.kSettings=RC.kSettingsFromRows(data);state.kSettingsSource='live';state.kSettingsAvailable=true;renderStaticConfig();
+  }
+  // K係数と新チーム継承率を、データベースから読めているか確かめる（読めていないときは、もう一度読む）
+  // 運営者の計算結果は公開用に保存されるので、読めないまま既定値で計算して、全校の値をずらさないようにする
+  async function ensureLiveSettings(){
+    if(state.settingsSource!=='live')await loadSiteSettings();
+    if(state.kSettingsSource!=='live')await loadTournamentKSettings();
+    return state.settingsSource==='live'&&state.kSettingsSource==='live';
   }
   function syncSiteSettingsForm(){
     if(!els.siteSettingsForm)return;
@@ -1727,8 +1723,9 @@
       for(const c of orderColumns)q=q.order(c,{ascending:true});
       const r=await q.range(from,from+PAGE_SIZE-1);
       if(r.error)return {data:null,error:r.error};
-      const rows=r.data||[];all.push(...rows);
-      if(rows.length<PAGE_SIZE)break;
+      if(!Array.isArray(r.data))return {data:null,error:new Error(`${table} を最後まで受信できませんでした。`)}; // 受信が途中で切れると、行が無いまま成功になることがある
+      all.push(...r.data);
+      if(r.data.length<PAGE_SIZE)break;
     }
     return {data:all,error:null};
   }
