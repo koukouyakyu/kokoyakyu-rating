@@ -542,12 +542,6 @@ tbody tr:hover td {
   stroke-width: 2;
 }
 
-.chart-regression-dot {
-  fill: #fff4e5;
-  stroke: #b45309;
-  stroke-width: 2.4;
-}
-
 .history-chart-legend {
   display: flex;
   flex-wrap: wrap;
@@ -563,24 +557,14 @@ tbody tr:hover td {
   gap: 7px;
 }
 
-.history-legend-normal,
-.history-legend-regression {
+.history-legend-normal {
   display: inline-block;
   width: 9px;
   height: 9px;
-  background: #fff;
-  flex: 0 0 auto;
-}
-
-.history-legend-normal {
   border: 2px solid var(--accent);
   border-radius: 50%;
-}
-
-.history-legend-regression {
-  border: 2px solid #b45309;
-  background: #fff4e5;
-  transform: rotate(45deg);
+  background: #fff;
+  flex: 0 0 auto;
 }
 
 .chart-label {
@@ -1183,26 +1167,6 @@ footer {
 }
 
 /* ===== 2026-09-12 rev10: 管理画面サイト設定 ===== */
-.site-settings-panel {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
-}
-.site-k-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 220px));
-  gap: 12px;
-  margin-top: 8px;
-}
-.site-k-grid label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: .8rem;
-  font-weight: 800;
-}
-.site-k-grid input {
-  font-size: 1.15rem;
-  font-weight: 900;
-}
 .settings-help { margin: 10px 0 18px; }
 .settings-subtitle { margin: 6px 0 10px; }
 .feature-toggle-grid {
@@ -1231,13 +1195,10 @@ footer {
 .feature-toggle small { color: var(--muted); line-height: 1.45; }
 .settings-actions { margin-top: 16px; }
 @media (max-width: 720px) {
-  .site-k-grid, .feature-toggle-grid { grid-template-columns: 1fr; }
+  .feature-toggle-grid { grid-template-columns: 1fr; }
 }
 
-/* ===== 2026-09-12 rev12: 大会別K / 重複一括選択 ===== */
-.site-k-grid-eight {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+/* ===== 2026-09-12 rev12: 重複一括選択 ===== */
 .duplicate-bulk-actions {
   display: flex;
   align-items: center;
@@ -1255,11 +1216,7 @@ footer {
   cursor: pointer;
 }
 .duplicate-select-all input { width: 17px; height: 17px; }
-@media (max-width: 980px) {
-  .site-k-grid-eight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 620px) {
-  .site-k-grid-eight { grid-template-columns: 1fr; }
   .duplicate-bulk-actions { align-items: stretch; flex-direction: column; }
 }
 
@@ -1709,8 +1666,6 @@ img, svg, canvas { max-width: 100%; }
   .duplicate-bulk-actions { width: 100%; }
   .panel-head-actions .btn,
   .duplicate-bulk-actions .btn { width: 100%; }
-  .site-k-grid,
-  .site-k-grid-eight,
   .admin-match-search,
   .school-normalize-grid { grid-template-columns: 1fr !important; }
   .table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }

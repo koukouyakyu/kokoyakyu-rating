@@ -33,8 +33,8 @@
   <!-- Web フォントは表示を止めないよう後から適用する（読み込むまでは端末の文字で表示） -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261224-2" />
-  <link rel="stylesheet" href="theme.css?v=20261224-2" />
+  <link rel="stylesheet" href="styles.css?v=20261225-2" />
+  <link rel="stylesheet" href="theme.css?v=20261225-2" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -162,7 +162,7 @@
       </div>
       <div id="rankingPageStatus" class="ranking-page-status" aria-live="polite">1 / 1ページ</div>
       <p class="footnote" id="rankingFootnote"></p>
-      <p class="footnote">前試合比：直近1試合でのレーティングの増減。直近5試合：○勝ち・●負け・△引き分け（右端が最新）。「1年以上試合なし」：基準日までの1年間に公式戦がない学校（レーティングは最後の試合の時点のまま）。</p>
+      <p class="footnote">前試合比：直近1試合でのレーティングの増減。直近5試合：○勝ち・●負け・△引き分け（右端が最新）。「1年以上試合なし」：基準日までの1年間に公式戦がない学校（レーティングは最後の試合までの結果によるもの）。</p>
     </section>
 
     <section id="pref-share-trend" class="section section-alt" data-public-feature="pref_share">
@@ -244,6 +244,7 @@
             <div class="rating-big">
               <span>レーティング</span>
               <strong id="schoolRating">—</strong>
+              <small id="schoolRd" class="rating-rd"></small>
             </div>
           </div>
 
@@ -273,9 +274,8 @@
             <svg id="historyChart" class="scrub-chart" viewBox="0 0 720 240" role="img" tabindex="0" aria-label="レーティング推移グラフ。左右の矢印キーで試合ごとの値を読めます"></svg>
             <div id="historyTooltip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
             <div class="history-chart-legend" aria-label="レーティング推移の凡例">
-              <span><i class="history-legend-normal" aria-hidden="true"></i>試合</span>
-              <span><i class="history-legend-regression" aria-hidden="true"></i>新チームへの移行（1500に近づける調整）</span>
-              <span class="history-chart-hint">グラフをなぞると、試合ごとの値が出ます</span>
+              <span><i class="history-legend-normal" aria-hidden="true"></i>試合（右端は現在の値）</span>
+              <span class="history-chart-hint">グラフをなぞると、試合ごとの値が出ます。試合のない間も、ほかの学校の試合で都道府県や地区の水準が動くと少し変わります（<a href="#method">計算方法</a>）。</span>
             </div>
           </div>
         </article>
@@ -406,7 +406,7 @@
             <div class="title-with-public-toggle"><h2>試合シミュレーター</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_simulator" /><span>一般公開</span></label></div>
           </div>
           <p class="section-copy">
-            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。勝つ確率は、選んだ大会の種類によって変わります。
+            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。
           </p>
         </div>
 
@@ -430,9 +430,6 @@
             </fieldset>
           </div>
           <div class="sim-options">
-            <label class="sim-type">大会
-              <select id="kValue" aria-label="大会の種類"><option value="25" data-type="summer_qualifier" selected>夏の甲子園予選</option></select>
-            </label>
             <p class="sim-picker-note">学校を選ぶと現在のレーティングが入ります（1500以上の学校）。数値を書き換えて試すこともできます。</p>
           </div>
           <div id="simResult" class="sim-result"></div>
@@ -452,44 +449,51 @@
 
         <div class="method-grid">
           <article class="method-card">
-            <h3>1. 期待値</h3>
-            <div class="formula">We = 1 / (1 + 10<sup>−D/600</sup>)</div>
-            <p>D は「自校のレーティング − 相手のレーティング」です。We は次の更新に使う予想の値（0〜1）で、差が600あると約0.9になります。</p>
+            <h3>1. レーティングと誤差の目安（RD）</h3>
+            <p>チェスなどで使われる Glicko（グリコ）方式で計算しています。各校は、実力の目安の「レーティング」と、その誤差の目安「RD」の2つの数字を持ちます。計算の上では、本当の力は約7割の見込みで「レーティング ± RD」の範囲にあります。</p>
+            <p>RD は最大350で、試合をするほど小さくなります。</p>
           </article>
 
           <article class="method-card">
             <h3>2. 試合後の更新</h3>
-            <div class="formula">R' = R + K × (W − We)</div>
-            <p>W は試合結果（勝ち=1、引き分け=0.5、負け=0）です。予想より良い結果なら上がり、悪い結果なら下がります。</p>
-            <p id="methodKText">K値（1試合で動く幅）は大会の格に応じて決まり、甲子園などの全国大会ほど大きくなります。</p>
+            <div class="formula">R' = R + K × (W − E)</div>
+            <p>W は試合結果（勝ち=1、引き分け=0.5、負け=0）、E は試合前のレーティングと RD から計算した予想（0〜1）です。予想より良い結果なら上がり、悪い結果なら下がります。</p>
+            <p>K（1試合で動く幅）は大会の種類では変えず、RD で決まります。試合の少ない学校は RD が大きいので、1試合で大きく動きます。そのため、年間の試合数が少ない学校も、少ない試合でいまの力に近い値へ動きます。</p>
           </article>
 
           <article class="method-card">
-            <h3>3. 新チームへの移行</h3>
-            <div class="formula">R<sub>new</sub> = 1500 + (R<sub>old</sub> − 1500) × 継承率</div>
-            <p id="methodRetentionText">3年生が引退して新チームになるときは、1500からの差の50%だけを引き継ぎます。各校の夏の大会の最後の試合を反映した直後に行い、夏の大会に出なかった年の分は、次の公式戦の直前にまとめて行います。</p>
+            <h3>3. 地域のレベルの差</h3>
+            <div class="formula">レーティング = 1500 + 学校の力 + 都道府県の水準 + 地区の水準</div>
+            <p>同じ都道府県の中の試合だけでは、都道府県どうしのレベルの差は分かりません。そこで、都道府県をまたぐ試合の結果は、学校だけでなく都道府県の水準にも、地区もまたぐ試合なら地区の水準にも分けて反映します。水準が動くと、試合のない日でも、その都道府県や地区の全校のレーティングが一緒に動きます。</p>
+            <p>都道府県をまたぐ試合は少ないので、毎年秋の初めに、都道府県ごとの上位8校の平均を全国の平均へ1割だけ近づけて、水準の見積もりが外れたまま残らないようにしています。</p>
           </article>
 
           <article class="method-card">
-            <h3>4. 計算の順序</h3>
-            <p>すべての学校は1500から始まり、収録している全試合を日付の古い順に1試合ずつ反映して、現在のレーティングを求めます。</p>
+            <h3>4. 新チームへの移行</h3>
+            <div class="formula">RD<sub>new</sub> = √(RD<sub>old</sub><sup>2</sup> + 80<sup>2</sup>)</div>
+            <p>3年生が引退して新チームになると、前のチームの成績がどこまで当てはまるか分からなくなります。レーティングはそのまま引き継ぎ、RD を大きくして、秋からの結果で動きやすくします。各校の夏の大会の最後の試合の後に行い、夏の大会に出なかった年の分は、次の公式戦の直前にまとめて行います。</p>
           </article>
 
           <article class="method-card">
-            <h3>5. 掲載の基準</h3>
+            <h3>5. 計算の順序</h3>
+            <p>収録している全試合を、日付の古い順に1試合ずつ反映して、現在のレーティングを求めます。はじめのレーティングは1500に都道府県と地区の水準を足した値で、合同チームはそれより500低い値から始めます。毎年秋の初めに、この1年に試合をした学校の平均が1500になるように、全校をそろえます。</p>
+          </article>
+
+          <article class="method-card">
+            <h3>6. 掲載の基準</h3>
             <p>全国ランキングと学校詳細のレーティングは、1500以上の学校を掲載しています。1500未満の学校も、学校詳細の「学校を探す」から試合結果を確認できます。</p>
           </article>
 
           <article class="method-card">
-            <h3>6. 訂正への対応</h3>
+            <h3>7. 訂正への対応</h3>
             <p>試合結果の誤りを修正したときは、全試合を最初から計算し直して反映します。</p>
           </article>
 
-          <article class="method-card span-2">
-            <h3>7. 勝つ確率の目安</h3>
-            <div class="formula">勝つ確率 = 1 / (1 + 10<sup>−D/S</sup>)</div>
-            <p>試合シミュレーターや番狂わせの一覧に出す確率です。過去の試合の結果に合うように、レーティングの更新（We）とは別の式で計算します。</p>
-            <p>S は大会の種類で決まる数で、都道府県の予選は54〜73、地区大会・明治神宮大会・国民スポーツ大会は79、甲子園は121です。小さいほど、同じ差でも強いほうの確率が高くなります。両校とも1500を超えるときは、低いほうが超えた分の0.8倍を S に足して、確率を五分に近づけます。都道府県の予選では、どんなに差があっても2%〜98%の範囲にします。</p>
+          <article class="method-card">
+            <h3>8. 勝つ確率の目安</h3>
+            <div class="formula">勝つ確率 = 1 / (1 + 10<sup>−g × D/400</sup>)</div>
+            <p>試合シミュレーターや番狂わせの一覧に出す確率です。D は「自校のレーティング − 相手のレーティング」、g は両校の RD で決まる0〜1の数で、RD が大きいほど確率は五分に近づきます。</p>
+            <p>両校の RD がどちらも100のとき、レーティングの差が100なら約63%、200なら約74%、400なら約89%です。</p>
           </article>
         </div>
       </div>
@@ -619,39 +623,6 @@
           <p class="muted">学校の試合履歴・過去日付ランキング・順位推移などは、閲覧者が実際に必要とした時だけ全試合データを読み込みます。</p>
         </article>
 
-        <article class="panel site-settings-panel">
-          <div class="panel-head">
-            <div>
-              <div class="title-with-public-toggle">
-                <h3>大会別K係数</h3>
-                <label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_k_values" /><span>K値を一般公開</span></label>
-              </div>
-              <p class="muted">大会区分ごとのK係数を変更します。公開/非公開は各機能タイトル横のチェック欄で設定します。</p>
-            </div>
-          </div>
-          <form id="siteSettingsForm">
-            <div class="site-k-grid site-k-grid-eight">
-              <label>新チーム移行時のレーティング継承率（%）<input id="siteNewTeamRetention" type="number" min="0" max="100" step="1" value="50" autocomplete="off" required /></label>
-              <label>秋季大会予選 K<input id="siteAutumnQualifierK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>秋季大会地区大会 K<input id="siteAutumnRegionalK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>明治神宮大会 K<input id="siteMeijiJinguK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>春の甲子園 1回戦〜準々決勝 K<input id="siteSpringKoshienEarlyK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>春の甲子園 準決勝・決勝 K<input id="siteSpringKoshienFinalK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>春季大会予選 K<input id="siteSpringQualifierK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>春季大会地区大会 K<input id="siteSpringRegionalK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>夏の甲子園予選 K<input id="siteSummerQualifierK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>夏の甲子園本戦 1回戦〜準々決勝 K<input id="siteSummerMainEarlyK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>夏の甲子園本戦 準決勝・決勝 K<input id="siteSummerMainFinalK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-              <label>国民スポーツ大会 K<input id="siteKokuspoK" type="text" inputmode="decimal" autocomplete="off" required /></label>
-            </div>
-            <p class="muted settings-help">継承率は、新チーム移行1回につき1500からの差を何%残すかを指定します（85%なら差を15%縮小、2世代空けば85%²を適用、100%なら補正なし）。K値は11区分を個別に変更でき、各試合は大会名ではなく大会タグで分類します。</p>
-            <div class="form-actions settings-actions">
-              <button class="btn primary" type="submit">計算設定を保存</button>
-            </div>
-            <p id="siteSettingsMessage" class="form-message" aria-live="polite"></p>
-          </form>
-        </article>
-
         <article class="panel">
           <h3 id="matchFormTitle">試合を登録</h3>
           <form id="matchForm" class="form-grid">
@@ -718,17 +689,6 @@
             <label>
               B校 得点
               <input id="scoreB" type="number" min="0" required />
-            </label>
-
-            <label>
-              K値（任意・空欄なら大会タグから自動決定）
-              <input id="matchK" type="text" inputmode="decimal" list="matchKValues" placeholder="大会タグから自動決定" autocomplete="off" />
-              <datalist id="matchKValues">
-                <option value="20"></option>
-                <option value="30"></option>
-                <option value="40"></option>
-                <option value="50"></option>
-              </datalist>
             </label>
 
             <label class="span-2">
@@ -939,8 +899,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script src="config.js"></script>
-  <script src="rating-core.js?v=20261224-2"></script>
-  <script src="app.js?v=20261225-1"></script>
+  <script src="rating-core.js?v=20261225-2"></script>
+  <script src="app.js?v=20261225-2"></script>
   <script src="league.js?v=20261211-47"></script>
 </body>
 </html>
