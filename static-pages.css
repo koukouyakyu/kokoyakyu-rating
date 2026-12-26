@@ -8,6 +8,10 @@
 .static-page .site-search input { min-height: 38px; padding: 6px 12px; }
 .static-page .site-search .school-search-results { right: auto; width: min(340px, calc(100vw - 20px)); }
 a.school-search-item { display: block; box-sizing: border-box; text-decoration: none; }
+/* メニューの6項目が1行に収まるように、狭い幅では「都道府県の強さ」を「強さ」に縮める */
+@media (max-width: 640px), (min-width: 901px) and (max-width: 1020px) { .nav-long { display: none; } }
+@media (min-width: 901px) and (max-width: 1020px) { .static-page .nav { flex-shrink: 0; } }
+@media (max-width: 374px) { .static-page .nav { gap: 6px; } }
 .nav a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ivy); text-decoration-thickness: 2px; text-underline-offset: 7px; }
 @media (max-width: 900px) {
   .static-page .header-inner { flex-flow: row wrap; align-items: center; gap: 8px 16px; padding: 10px 0; }
@@ -24,6 +28,7 @@ a.school-search-item { display: block; box-sizing: border-box; text-decoration: 
 .static-stats { grid-template-columns: repeat(5, 1fr); }
 .static-section { margin-top: 34px; }
 .static-section[id] { scroll-margin-top: 90px; }
+@media (max-width: 900px) { .static-section[id] { scroll-margin-top: 120px; } } /* 上の帯が2段になる幅 */
 /* ページ内の見出しへのリンク */
 .page-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .88rem; font-weight: 500; }
 .page-links a { color: var(--ink); text-decoration: underline; text-decoration-color: #BFC6BF; text-underline-offset: 4px; }
@@ -99,4 +104,60 @@ a.school-search-item { display: block; box-sizing: border-box; text-decoration: 
 @media (max-width: 720px) {
   .static-forecast th, .static-forecast td { padding: 9px 4px; font-size: .8rem; }
   .static-forecast th { font-size: .7rem; }
+}
+/* 都道府県・地区の強さランキング（strength/）。グラフと月の切り替えは strength.js */
+.strength-tabs { display: flex; gap: 4px; margin-top: 16px; }
+.strength-tabs a { border-bottom: 2px solid transparent; padding: 6px 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
+.strength-tabs a:hover { color: var(--ink); }
+.strength-tabs a[aria-current="page"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
+.strength-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; }
+.strength-picker .rank-compare-selected { margin: 0; }
+.strength-picker select { width: auto; min-height: 38px; padding: 6px 10px; }
+/* スクリプトが描くまでの間も、グラフの高さを空けておく（下の表が動かないように） */
+.strength-chart { margin-top: 8px; }
+.strength-chart.is-long { min-height: 731px; }
+.strength-chart.is-short { min-height: 366px; }
+.strength-others { fill: none; stroke: #CDD4CE; stroke-width: 1; }
+.strength-pointed { fill: none; stroke: var(--ink); stroke-width: 2; }
+.chart-cursor .strength-pointed-dot { fill: var(--ink); }
+.is-pointed { --cmp: var(--ink); }
+.strength-month-line { stroke: var(--ink); stroke-width: 1; pointer-events: none; }
+.strength-name { cursor: pointer; }
+.strength-name rect { fill: transparent; }
+.strength-name text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.strength-name.is-picked text { fill: var(--ink); font-weight: 700; }
+.strength-name:hover text { fill: var(--ink); text-decoration: underline; }
+.strength-slider { display: block; -webkit-appearance: none; appearance: none; box-sizing: border-box; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+.strength-slider::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
+.strength-slider::-moz-range-track { height: 2px; background: var(--ink); }
+.strength-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink); }
+.strength-slider::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--ink); }
+.strength-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; border-top: 1px solid var(--ink); padding-top: 12px; margin-bottom: 8px; }
+.strength-head h2 { border: 0; padding: 0; margin: 0; }
+.strength-steps { display: flex; gap: 6px; }
+.strength-steps .btn:disabled { opacity: .4; cursor: default; }
+.strength-table tbody th, .strength-years tbody th { border-bottom-color: var(--line); color: var(--ink); }
+.strength-table tbody th { font-size: inherit; font-weight: 700; }
+.strength-table tbody tr:hover th { background: rgba(44, 98, 72, .045); }
+.strength-table .static-sub { font-weight: 400; }
+.strength-table td { font-variant-numeric: tabular-nums; }
+.strength-table .delta-positive, .strength-table .delta-negative { margin-left: .5em; font-size: .86em; font-weight: 700; }
+.strength-table td.strength-best { white-space: normal; font-size: .9em; }
+/* 年ごとの順位：上位ほど濃くする */
+.band-1 { background: rgba(44, 98, 72, .42); }
+.band-2 { background: rgba(44, 98, 72, .24); }
+.band-3 { background: rgba(44, 98, 72, .1); }
+.strength-bands { display: flex; gap: 6px; margin: 0 0 10px; font-size: .8rem; }
+.strength-bands span { padding: 1px 8px; }
+.strength-years th, .strength-years td { padding: 6px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.strength-years th:first-child { text-align: left; }
+.strength-years tbody th { font-size: .9rem; }
+@media (max-width: 720px) {
+  .strength-chart.is-long { min-height: 684px; }
+  .strength-others { stroke-width: .7; }
+  .strength-table tbody th { white-space: normal; }
+  /* 年の列が10ほど並んでも、横にスクロールしなくてよい幅にする */
+  .strength-years th, .strength-years td { padding: 7px 0; font-size: .8rem; }
+  .strength-years tbody th { font-size: .8rem; }
+  .strength-years thead th { font-size: .68rem; }
 }

@@ -12,6 +12,7 @@
 //   data/match-ids.json            … 全試合データと同じ並びの試合ID（修正提案を送るときだけ読む）
 //   schools/<県>/<学校>/index.html  … レーティング1500以上の学校ごとのページ（推移グラフ・大会別の成績・よく対戦する相手つき）
 //   prefectures/…/index.html       … 都道府県別の一覧
+//   strength/index.html            … 都道府県の強さランキングと順位の推移（地区は strength/regions/index.html。画面の動きは strength.js）
 //   senbatsu/index.html            … 地区別のレーティング上位校（センバツ選考前の参考。秋季地区大会・明治神宮大会の成績つき）
 //   senbatsu/<年>/index.html       … センバツの勝ち上がり確率（senbatsu.json に出場校を書いたときだけ。計算は senbatsu-forecast.mjs）
 //   records/index.html             … 記録（歴代チームの最高レーティング・番狂わせ・秋に伸びた学校）
@@ -23,9 +24,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import './rating-core.js';
+import './strength.js';
 import { readSetup, senbatsuForecast, tooClose } from './senbatsu-forecast.mjs';
 
-const RC = globalThis.KokoyakyuRatingCore;
+const RC = globalThis.KokoyakyuRatingCore, STRENGTH = globalThis.KokoyakyuStrength;
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const OUT = path.join(ROOT, '_site');
 const SITE = 'https://koukouyakyu.github.io/kokoyakyu-rating/';
@@ -273,6 +275,46 @@ function siteRecords(schools, season, limit = 20) {
   };
 }
 
+// ---------- 都道府県・地区の強さランキング（strength/） ----------
+// 強さは、その月までの1年間に公式戦に出た学校（合同チームを除く）のうち、レーティング上位の平均
+// 計算に使う「都道府県・地区の水準」は、その地域の全校を一緒に動かす補正の値で、強い順には並ばないので使わない（README の「都道府県・地区の強さ」）
+const STRENGTH_SINCE = '2018-12'; // 登録している試合の始まり（2018年春）から、春・夏・秋の大会が一回りした月
+const STRENGTH_KINDS = {
+  pref: { top: 4, areas: PREFS, prefsOf: p => [p] },
+  region: { top: 8, areas: RC.SENBATSU_REGIONS.map(([r]) => r), prefsOf: r => RC.SENBATSU_REGIONS.find(([name]) => name === r)[1] },
+};
+// 月末ごとの強さと上位校。最後の月は、最後の試合の日（latest）までの値。hasPage は、学校ページがある学校か
+function strengthHistory(schools, latest, hasPage) {
+  const days = [];
+  for (let [y, m] = STRENGTH_SINCE.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= latest.slice(0, 7); m === 12 ? (y++, m = 1) : m++) {
+    const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    days.push(end < latest ? end : latest);
+  }
+  if (!days.length) return null;
+  const single = schools.filter(s => !s.isJoint && PREFS.includes(s.pref));
+  const months = days.map(day => {
+    const byPref = new Map(PREFS.map(p => [p, []]));
+    for (const s of single) if (RC.playedInPastYear(s, day)) byPref.get(s.pref).push({ s, rating: RC.ratingAtDate(s, day) });
+    return byPref;
+  });
+  return Object.fromEntries(Object.entries(STRENGTH_KINDS).map(([kind, { top, areas, prefsOf }]) => {
+    const values = areas.map(() => []), best = areas.map(() => []), numbers = new Map(), errors = [];
+    const numberOf = s => { if (!numbers.has(s)) numbers.set(s, numbers.size); return numbers.get(s); };
+    months.forEach((byPref, m) => areas.forEach((area, a) => {
+      const list = prefsOf(area).flatMap(p => byPref.get(p)).sort((x, y) => y.rating - x.rating).slice(0, top), n = list.length;
+      values[a].push(n ? Math.round(list.reduce((sum, x) => sum + x.rating, 0) / n * 100) / 100 : null);
+      const ids = list.map(x => numberOf(x.s));
+      if (ids.join() !== (best[a].at(-1) || [0]).slice(1).join()) best[a].push([m, ...ids]);
+      // いまの強さの誤差の目安：上位校の「学校の力」の RD と、都道府県・地区の水準の RD を合わせる
+      if (n && m === months.length - 1) {
+        const share = new Map(); for (const { s } of list) share.set(s.pref, [(share.get(s.pref)?.[0] || 0) + 1 / n, s.rds[1]]);
+        errors.push(Math.sqrt(list.reduce((sum, { s }) => sum + (s.rds[0] / n) ** 2, 0) + [...share.values()].reduce((sum, [w, rd]) => sum + (w * rd) ** 2, 0) + list[0].s.rds[2] ** 2));
+      }
+    }));
+    return [kind, { top, errors, data: { from: STRENGTH_SINCE, areas, linked: kind === 'pref', values, schools: [...numbers.keys()].map(s => hasPage(s.key) ? [s.name, s.pref] : [s.name]), best } }];
+  }));
+}
+
 // ---------- トップページ（index.html）への書き込み ----------
 // JavaScript の読み込み前・検索エンジン向けに、ランキング上位20校と集計値を HTML に入れておく（app.js が同じ内容で描き直す）。
 // 運営者が非公開にした機能は最初から隠しておく（app.js が設定を読み込むまでの間だけ見えてしまうのを防ぐ）。
@@ -338,9 +380,10 @@ function prerenderIndex(html, { ratings, meta, settings, latest, senbatsuSeason,
 // CSS・スクリプトの ?v=（ブラウザに古いファイルが残らないようにする値）。buildSite が index.html と同じ値にする
 // assetQuery は styles.css?v=、coreQuery は rating-core.js?v= の値
 let assetQuery = '', coreQuery = '';
-const NAV = [['ranking', '#ranking', 'ランキング'], ['prefectures', 'prefectures/', '都道府県別'], ['senbatsu', 'senbatsu/', '地区別上位校'], ['records', 'records/', '記録'], ['method', '#method', '計算方法']];
-// section：上のメニューのうち、いま見ているページの項目
-function page({ rel, title, description, canonical, body, updated, section = '', jsonLd = null }) {
+// .nav-long の文字は、狭い幅では省く（項目が1行に収まるように。static-pages.css）
+const NAV = [['ranking', '#ranking', 'ランキング'], ['prefectures', 'prefectures/', '都道府県別'], ['strength', 'strength/', '<span class="nav-long">都道府県の</span>強さ'], ['senbatsu', 'senbatsu/', '地区別上位校'], ['records', 'records/', '記録'], ['method', '#method', '計算方法']];
+// section：上のメニューのうち、いま見ているページの項目。script：このページだけで使うスクリプト
+function page({ rel, title, description, canonical, body, updated, section = '', jsonLd = null, script = '' }) {
   return `<!doctype html>
 <html lang="ja">
 <head>
@@ -395,7 +438,8 @@ ${body}
       <div class="footer-links"><a href="${rel}#method">計算方法</a><a href="${rel}#about">このサイトについて</a><a href="https://x.com/kokoyakyurating" target="_blank" rel="noopener">X（@kokoyakyurating）</a><span>© 2026</span></div>
     </div>
   </footer>
-  <script src="${rel}site-search.js${assetQuery}" data-core="${rel}rating-core.js${coreQuery}" defer></script>
+  <script src="${rel}site-search.js${assetQuery}" data-core="${rel}rating-core.js${coreQuery}" defer></script>${script ? `
+  <script src="${rel}${script}${assetQuery}" defer></script>` : ''}
 </body>
 </html>
 `;
@@ -512,6 +556,9 @@ function buildSite(data, log = console.log, options = {}) {
   // サイトマップの lastmod：学校ページはその学校の最後の試合日、それ以外は集計した日
   const urls = [{ loc: SITE, priority: '1.0', lastmod: builtDate }];
   const lastGameOf = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s.lastGame || '')) ? String(s.lastGame) : (s.games.at(-1)?.date || null);
+  // 都道府県・地区の強さ（都道府県ページと、強さランキングのページで使う）
+  const paged = new Set(publicSchools.map(s => s.key)), strength = strengthHistory(computed.schools, latest, key => paged.has(key));
+  const strengthRanks = strength ? STRENGTH.ranksAt(strength.pref.data, strength.pref.data.values[0].length - 1) : [];
 
   // 3) 学校ページ
   for (const s of publicSchools) {
@@ -592,7 +639,8 @@ function buildSite(data, log = console.log, options = {}) {
     <section class="static-hero">
       <p class="eyebrow">PREFECTURE</p>
       <h1>${esc(pref)}の${nb('高校野球レーティング')}</h1>
-      <p class="muted">${esc(pref)}で${DATA_SINCE}に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>
+      <p class="muted">${esc(pref)}で${DATA_SINCE}に公式戦を戦った${all.length}校のうち、レーティング${PUBLIC_MIN}以上の${pub.length}校を掲載しています。</p>${strengthRanks[PREFS.indexOf(pref)] ? `
+      <p class="page-links"><a href="${rel}strength/#${encodeURIComponent(pref)}">${esc(pref)}の強さは47都道府県で${strengthRanks[PREFS.indexOf(pref)]}位（順位の推移を見る）</a></p>` : ''}
     </section>
     <div class="table-card"><table class="static-table">
       <thead><tr><th><span class="static-wide">${prefScope(pref)}</span>順位</th><th>学校</th><th>レーティング</th><th class="static-wide">全国順位</th><th class="static-wide">戦績</th><th>直近5試合</th></tr></thead>
@@ -612,13 +660,76 @@ function buildSite(data, log = console.log, options = {}) {
     const rel = '../';
     const body = `
     <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › 都道府県別</nav>
-    <section class="static-hero"><p class="eyebrow">PREFECTURES</p><h1>都道府県別の${nb('高校野球レーティング')}</h1><p class="muted">都道府県を選ぶと、その都道府県の学校をレーティング順に見られます。</p></section>
+    <section class="static-hero"><p class="eyebrow">PREFECTURES</p><h1>都道府県別の${nb('高校野球レーティング')}</h1><p class="muted">都道府県を選ぶと、その都道府県の学校をレーティング順に見られます。</p>${strength ? `<p class="page-links"><a href="${rel}strength/">都道府県の強さランキングと順位の推移</a></p>` : ''}</section>
     <div class="table-card"><table class="static-table">
       <thead><tr><th>都道府県</th><th>県内1位</th><th>レーティング</th><th>掲載校数</th></tr></thead>
       <tbody>${PREFS.map(p => { const pub = byPref.get(p).filter(isPublic); const t = pub[0]; return `<tr><td><a href="${rel}${prefPath(p)}">${esc(p)}</a></td><td class="static-school">${t ? `<a href="${rel}${schoolPath(t)}">${esc(t.name)}</a>` : '—'}</td><td>${t ? fmt(t.rating) : '—'}</td><td>${pub.length}校</td></tr>`; }).join('')}</tbody>
     </table></div>`;
     files.set('prefectures/index.html', page({ rel, title: '都道府県別の高校野球レーティング | 高校野球レーティング', description: '47都道府県それぞれの高校野球チームを、公式戦の結果から算出したレーティング順に一覧で掲載。', canonical: SITE + 'prefectures/', body, updated, section: 'prefectures', jsonLd: breadcrumbLd([['トップ', SITE], ['都道府県別']]) }));
     urls.push({ loc: SITE + 'prefectures/', priority: '0.8', lastmod: builtDate });
+  }
+
+  // 5b) 都道府県・地区の強さランキング。グラフと月の切り替えは strength.js が動かす。JavaScript が動かないときは、表だけを出す
+  if (strength) for (const kind of ['pref', 'region']) {
+    const isPref = kind === 'pref', rel = isPref ? '../' : '../../', dir = isPref ? 'strength/' : 'strength/regions/';
+    const { top, errors, data: history } = strength[kind], view = { rel, ...history }, { areas, values } = view, now = values[0].length - 1;
+    const unit = isPref ? '都道府県' : '地区', name = `${unit}の強さランキング`, since = STRENGTH.monthText(view, 0);
+    const ranks = STRENGTH.ranksAt(view, now), order = areas.map((_, a) => a).filter(a => ranks[a]).sort((a, b) => ranks[a] - ranks[b]), scale = STRENGTH.scaleAt(view, now);
+    // 年ごとの順位：各年の12月。今年は、最後の試合までの順位
+    const yearEnds = values[0].map((_, m) => m).filter(m => m === now || STRENGTH.monthParts(view, m)[1] === 12), byYear = yearEnds.map(m => STRENGTH.ranksAt(view, m));
+    const bands = isPref ? [5, 10, 20] : [1, 3, 5], band = r => bands.findIndex(n => r <= n) + 1, thisYear = STRENGTH.monthParts(view, now);
+    // まん中あたり（上下の2割ずつを除いた範囲）で、順位が1つ違うときの強さの差
+    const middle = order.slice(Math.round(order.length * .2), Math.round(order.length * .8)).map(a => values[a][now]), gap = Math.round((middle[0] - middle.at(-1)) / Math.max(1, middle.length - 1));
+    const tab = (href, label, on) => `<a href="${rel}${href}"${on ? ' aria-current="page"' : ''}>${label}</a>`;
+    const body = `
+    <nav class="breadcrumb" aria-label="パンくずリスト"><a href="${rel}">トップ</a> › ${isPref ? '' : `<a href="${rel}strength/">都道府県の強さランキング</a> › `}${name}</nav>
+    <section class="static-hero">
+      <p class="eyebrow">STRENGTH RANKING</p>
+      <h1>${nb(`${unit}の`)}${nb('強さランキング')}</h1>
+      <p class="muted">レーティング上位${top}校の平均を「強さ」として、${isPref ? '都道府県' : 'センバツの10地区'}を比べています（<a href="#measure">測り方</a>）。${since}からの順位を、月ごとのグラフと<a href="#years">年ごとの表</a>で見られます。</p>
+      <nav class="strength-tabs" aria-label="比べる範囲">${tab('strength/', '都道府県', isPref)}${tab('strength/regions/', '地区', !isPref)}</nav>
+    </section>
+    <noscript><style>.strength-js { display: none; }</style></noscript>
+    <section id="trend" class="static-section strength-js">
+      <h2>順位の推移</h2>${isPref ? `
+      <div class="strength-picker"><div id="strengthPicked" class="rank-compare-selected" aria-live="polite"></div>
+        <select id="strengthAdd" aria-label="グラフの線に色を付ける都道府県"><option value="">都道府県に色を付ける</option>${RC.SENBATSU_REGIONS.map(([r, prefs]) => `<optgroup label="${esc(r)}">${prefs.map(p => `<option value="${areas.indexOf(p)}">${esc(p)}</option>`).join('')}</optgroup>`).join('')}</select></div>` : ''}
+      <div id="strengthRange" class="range-buttons" role="group" aria-label="グラフの期間">${[[1, '1年'], [3, '3年'], [5, '5年'], [0, '全期間']].map(([n, label]) => `<button class="range-btn${n ? '' : ' active'}" type="button" data-years="${n}" aria-pressed="${!n}">${label}</button>`).join('')}</div>
+      <div class="strength-chart ${isPref ? 'is-long' : 'is-short'}"><svg id="strengthChart" class="scrub-chart" role="img" tabindex="0" aria-label="${unit}の強さの順位の推移（${since}から${STRENGTH.monthText(view, now)}まで）。左右の矢印キーで月を、上下の矢印キーで順位を選べます"></svg></div>
+      <input id="strengthSlider" class="strength-slider" type="range" min="0" max="${now}" value="${now}" step="1" aria-label="表に出す月" />
+      <div id="strengthTip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
+      <p class="footnote">グラフをなぞると、その月の順位と強さが出ます。グラフを押すか、横軸の下のつまみを動かすと、下の表がその月の順位に変わります。${isPref ? '右端の名前を押すと、線に色が付きます。' : ''}</p>
+    </section>
+    <section id="ranking" class="static-section">
+      <div class="strength-head"><h2><span id="strengthMonth">${STRENGTH.monthText(view, now)}</span>の順位</h2>
+        <div class="strength-steps strength-js"><button id="strengthPrev" class="btn secondary small" type="button">前の月</button><button id="strengthNext" class="btn secondary small" type="button">次の月</button><button id="strengthLatest" class="btn secondary small" type="button">最新</button></div></div>
+      <div class="table-card"><table class="static-table strength-table">
+        <thead><tr><th>順位</th><th>${unit}</th><th>強さ</th><th class="static-wide"><span class="plot-scale"><span id="strengthLow">${scale.low}</span><span id="strengthHigh">${scale.high}</span></span></th><th>1年前</th><th class="static-wide">上位${top}校</th></tr></thead>
+        <tbody id="strengthRows">${STRENGTH.rowsHtml(view, now)}</tbody>
+      </table></div>
+    </section>
+    <section id="years" class="static-section">
+      <h2>年ごとの順位</h2>
+      <p class="strength-bands">${bands.map((n, i) => { const from = (bands[i - 1] || 0) + 1; return `<span class="band-${i + 1}">${from < n ? `${from}〜` : ''}${n}位</span>`; }).join('')}</p>
+      <div class="table-card"><table class="static-table strength-years">
+        <thead><tr><th>${unit}</th>${yearEnds.map(m => `<th>${STRENGTH.monthParts(view, m)[0]}</th>`).join('')}</tr></thead>
+        <tbody>${order.map(a => `<tr><th scope="row">${esc(areas[a])}</th>${byYear.map(r => `<td${band(r[a] ?? Infinity) ? ` class="band-${band(r[a])}"` : ''}>${r[a] ?? '—'}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+      <p class="footnote">各年の12月の順位です。${thisYear[1] === 12 ? '' : `${thisYear[0]}年は、${esc(jaDate(latest))}の試合までの順位です。`}</p>
+    </section>
+    <section id="measure" class="static-section">
+      <h2>強さの測り方</h2>
+      <p class="muted">その月までの1年間に公式戦に出た学校（合同チームを除く）のうち、レーティング上位${top}校の平均です。${isPref ? '' : '地区は、センバツの地区区分と同じ10地区です。学校の多い地区ほど上位校も多くなるので、高く出やすくなります。'}</p>
+      <p class="muted">誤差の目安は±${Math.round(Math.min(...errors))}〜${Math.round(Math.max(...errors))}です。順位のまん中あたりは、1つ違いの差が平均${gap}点なので、近い順位の上下は誤差の範囲と考えてください。</p>
+      <p class="muted">強さの数字は、年々少しずつ高くなっています。年をまたいで比べるときは、数字ではなく順位を見てください。</p>
+      <p><a href="${rel}#method">レーティングの計算方法</a></p>
+    </section>
+    <script id="strengthData" type="application/json">${JSON.stringify(view).replace(/</g, '\\u003c')}</script>`;
+    const leaders = order.slice(0, 3).map((a, i) => `${i + 1}位${areas[a]}`).join('、');
+    const description = `${isPref ? '47都道府県' : `${areas.join('・')}の10地区`}の高校野球の強さを、レーティング上位${top}校の平均で比べたランキング。いまは${leaders}。${since}からの順位の推移を、月ごとのグラフと表で見られます。`;
+    const trail = isPref ? [['トップ', SITE], [name]] : [['トップ', SITE], ['都道府県の強さランキング', `${SITE}strength/`], [name]];
+    files.set(`${dir}index.html`, page({ rel, title: `高校野球 ${name}と順位の推移 | 高校野球レーティング`, description, canonical: SITE + dir, body, updated, section: 'strength', jsonLd: breadcrumbLd(trail), script: 'strength.js' }));
+    urls.push({ loc: SITE + dir, priority: '0.8', lastmod: builtDate });
   }
 
   // 6) 地区別上位校（センバツ選考前の参考）
@@ -649,8 +760,8 @@ function buildSite(data, log = console.log, options = {}) {
       <p class="eyebrow">SENBATSU REGIONS</p>
       <h1>${nb(`${season}年秋`)} ${nb('地区別の')}${nb('レーティング上位校')}</h1>
       <p class="muted">センバツ（${season + 1}年春）の地区区分ごとに、${season}年秋の公式戦に出場した学校をレーティングの高い順に並べました。「秋の成績」は${season}年秋の地区大会（地区大会に出ていない学校は都道府県大会）と明治神宮大会での結果、「最終戦」はその秋の最後の公式戦の相手とスコアです。</p>
-      <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>${cup ? `
-      <p class="page-links"><a href="${rel}senbatsu/${cup.year}/">センバツ${cup.year} 勝ち上がり確率</a></p>` : ''}
+      <p class="muted">センバツの出場校は、秋季大会の成績などをもとに選考委員会が選びます。この一覧はレーティング順の参考情報で、出場校の予想ではありません。</p>${cup || strength ? `
+      <p class="page-links">${cup ? `<a href="${rel}senbatsu/${cup.year}/">センバツ${cup.year} 勝ち上がり確率</a>` : ''}${strength ? `<a href="${rel}strength/regions/">地区の強さランキングと順位の推移</a>` : ''}</p>` : ''}
     </section>${sections}`;
     files.set('senbatsu/index.html', page({ rel, title: `${season}年秋 地区別の高校野球レーティング上位校（センバツ${season + 1}の参考） | 高校野球レーティング`, description: `センバツの地区区分（北海道・東北・関東・東京・北信越・東海・近畿・中国・四国・九州）ごとに、${season}年秋の公式戦に出場した学校をレーティング順に掲載。秋季地区大会・明治神宮大会の成績も確認できます。`, canonical: SITE + 'senbatsu/', body, updated, section: 'senbatsu', jsonLd: breadcrumbLd([['トップ', SITE], ['地区別上位校']]) }));
     urls.push({ loc: SITE + 'senbatsu/', priority: '0.8', lastmod: builtDate });
