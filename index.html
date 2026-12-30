@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>高校野球レーティング | 全国ランキング</title>
+  <meta
+    name="description"
+    content="全国の高校野球公式戦の結果から学校ごとのレーティングを独自に算出し、全国ランキング・学校別の戦績・順位推移を公開する非公式のデータ分析サイトです。"
+  />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
+  <meta name="theme-color" content="#F6F7F4" />
+  <link rel="canonical" href="https://koukouyakyu.github.io/kokoyakyu-rating/" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="高校野球レーティング" />
+  <meta property="og:title" content="高校野球レーティング | 全国ランキング" />
+  <meta property="og:description" content="全国の高校野球公式戦の結果から独自に算出した学校別レーティング、全国ランキング、戦績、順位推移を公開。" />
+  <meta property="og:url" content="https://koukouyakyu.github.io/kokoyakyu-rating/" />
+  <meta property="og:image" content="https://koukouyakyu.github.io/kokoyakyu-rating/ogp.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="高校野球レーティング：全国の公式戦結果から算出した学校別レーティング" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="高校野球レーティング | 全国ランキング" />
+  <meta name="twitter:description" content="全国の高校野球公式戦の結果から独自に算出した学校別レーティングと全国ランキングを公開。" />
+  <meta name="twitter:image" content="https://koukouyakyu.github.io/kokoyakyu-rating/ogp.png" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="fonts/fonts.css?v=20261230-2" />
+  <link rel="stylesheet" href="styles.css?v=20261230-2" />
+  <link rel="stylesheet" href="theme.css?v=20261230-2" />
+  <noscript><style>.header-inner { flex-wrap: wrap !important; } .menu-button { display: none !important; } .nav { display: flex !important; flex-wrap: wrap; position: static !important; }</style></noscript>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "高校野球レーティング",
+    "url": "https://koukouyakyu.github.io/kokoyakyu-rating/",
+    "sameAs": ["https://x.com/kokoyakyurating"],
+    "description": "全国の高校野球公式戦の結果から独自に算出した学校別レーティングと全国ランキングを公開する非公式のデータ分析サイト"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">本文へ移動</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand-block">
+        <a href="./" class="brand" title="サイトを更新してトップへ戻る">高校野球レーティング</a>
+      </div>
+      <button id="menuButton" class="menu-button" type="button" aria-expanded="false" aria-controls="siteNav"><i aria-hidden="true"></i>メニュー</button>
+      <!-- 上のメニューと下の一覧（footer）は、ほかのページ（build-static.mjs の NAV）・404.html と同じ項目にそろえる -->
+      <nav id="siteNav" class="nav" aria-label="メインメニュー">
+        <a href="#ranking" data-public-feature-nav="ranking">ランキング</a>
+        <a href="prefectures/">都道府県別</a>
+        <a href="strength/">都道府県の強さ</a>
+        <a href="senbatsu/">地区別上位校</a>
+        <a href="summer/"><span class="nav-long">夏の甲子園の</span>予想</a>
+        <a href="reviews/">大会の振り返り</a>
+        <a href="records/">記録</a>
+        <a href="#schools" data-public-feature-nav="school_details">学校を探す</a>
+        <a href="#rank-compare" data-public-feature-nav="rank_compare">順位推移</a>
+        <a href="#simulator" data-public-feature-nav="simulator">シミュレーター</a>
+        <a href="#method" data-public-feature-nav="methodology">計算方法</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="mainContent">
+    <!-- 冒頭は短くして、ランキングを最初の画面に入れる（計算の設定は「計算方法」に載せている） -->
+    <section class="hero hero-compact hero-slim">
+      <div class="wrap">
+        <h1 class="sr-only">高校野球レーティング</h1>
+        <p class="hero-intro">全国の高校野球公式戦の結果から、各校の実力の目安となるレーティングを独自に計算し、ランキングと戦績を公開しています。</p>
+        <div class="hero-meta">
+          <nav class="hero-links" aria-label="ほかのページ">
+            <a id="heroSummerLink" href="summer/">夏の甲子園の予想</a>
+            <a id="heroSenbatsuLink" href="senbatsu/">地区別上位校（センバツの参考）</a>
+            <a href="records/">歴代最高・番狂わせの記録</a>
+            <a href="prefectures/">都道府県別ランキング</a>
+            <a href="strength/">都道府県・地区の強さランキング</a>
+            <a href="reviews/">甲子園・春秋の大会の振り返り</a>
+          </nav>
+          <p class="hero-status">収録試合 <strong id="dataStatus">接続中…</strong></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="notice wrap public-notice">
+      <strong>本サイトは非公式のデータ分析サイトです。</strong>
+      高野連・各学校・大会主催者・新聞社等とは関係ありません。レーティングは独自の計算値で、公式な評価・順位ではありません。
+    </section>
+
+    <section id="setupNotice" class="setup-notice wrap hidden" aria-live="polite"></section>
+
+    <section id="ranking" class="section wrap" data-public-feature="ranking">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">NATIONAL RANKING</p>
+          <div class="title-with-public-toggle"><h2>全国ランキング</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_ranking" /><span>一般公開</span></label></div>
+        </div>
+        <div class="controls">
+          <input id="searchInput" type="search" placeholder="学校名・地域名で検索" aria-label="学校検索" />
+          <button id="rankingFilterToggle" class="btn secondary ranking-filter-toggle" type="button" aria-expanded="false">絞り込み</button>
+          <details id="rankingPrefChooser" class="ranking-pref-chooser">
+            <summary><span>都道府県</span><strong id="rankingPrefSummary">全国</strong></summary>
+            <div class="ranking-pref-popover">
+              <div class="ranking-pref-actions">
+                <span class="muted">1つまたは複数選択できます</span>
+                <div class="ranking-pref-action-buttons">
+                  <button id="rankingPrefSelectAll" class="btn secondary small" type="button">すべて選択</button>
+                  <button id="rankingPrefClear" class="btn secondary small" type="button">すべて解除</button>
+                </div>
+              </div>
+              <div id="rankingPrefOptions" class="ranking-pref-options" role="group" aria-label="ランキング対象の都道府県"></div>
+            </div>
+          </details>
+          <div class="rating-range-filter" role="group" aria-label="レーティングの範囲">
+            <span>レーティング</span>
+            <input id="ratingMinFilter" type="number" step="1" inputmode="numeric" placeholder="下限" aria-label="レーティングの下限" />
+            <span>〜</span>
+            <input id="ratingMaxFilter" type="number" step="1" inputmode="numeric" placeholder="上限" aria-label="レーティングの上限" />
+          </div>
+          <div class="ranking-date-filter" role="group" aria-label="ランキング基準日">
+            <label>基準日 <input id="rankingDate" type="date" aria-label="ランキング基準日" /></label>
+            <button id="rankingDateLatest" class="btn secondary small" type="button">最新</button>
+          </div>
+          <label class="ranking-active-filter"><input id="rankingActiveOnly" type="checkbox" /> 直近1年に試合のある学校のみ</label>
+          <label class="ranking-page-size-label">表示数
+            <select id="rankingPageSize" aria-label="ランキング1ページの表示数">
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="summary-strip summary-strip-3">
+        <div><span>データ更新日</span><strong id="dataUpdated">—</strong></div>
+        <div><span>出場校（直近1年）</span><strong id="schoolCount">0</strong></div>
+        <div><span>最終試合日</span><strong id="latestMatchDate">—</strong></div>
+      </div>
+
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>順位</th>
+              <th>学校</th>
+              <th class="col-pref">都道府県</th>
+              <th>レーティング</th>
+              <th class="col-plot"><span class="plot-scale" title="表示中の学校のレーティングの範囲"><span id="ratingPlotMin">1500</span><span id="ratingPlotMax"></span></span></th>
+              <th class="col-past" title="1年前の順位と、そこからの上がり下がり">1年前</th>
+              <th title="左が古い試合、右端が最新">直近5試合</th>
+            </tr>
+          </thead>
+          <tbody id="rankingBody"></tbody>
+        </table>
+      </div>
+      <!-- 検索した学校がランキング（1500以上）に載っていないとき、戦績へ案内する（app.js の renderRankingOthers） -->
+      <div id="rankingOthers" class="ranking-others hidden" aria-live="polite"></div>
+      <div class="ranking-pagination" aria-label="ランキングページ送り">
+        <button id="rankingPrev" class="btn secondary small" type="button">前へ</button>
+        <div id="rankingPageNumbers" class="ranking-page-numbers" aria-label="ページ番号"></div>
+        <button id="rankingNext" class="btn secondary small" type="button">次へ</button>
+      </div>
+      <div id="rankingPageStatus" class="ranking-page-status" aria-live="polite">1 / 1ページ</div>
+      <p class="footnote" id="rankingFootnote"></p>
+      <p class="footnote">1年前：基準日の1年前の順位と、そこからの上がり下がり（「—」は、1年前に1500未満だった学校など）。直近5試合：○勝ち・●負け・△引き分け（右端が最新）。「1年以上試合なし」：基準日までの1年間に公式戦がない学校（レーティングは最後の試合までの結果によるもの）。</p>
+    </section>
+
+    <section id="pref-share-trend" class="section section-alt" data-public-feature="pref_share">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">PREFECTURE SHARE TREND</p>
+            <div class="title-with-public-toggle"><h2 id="prefShareTitle">ベスト100に占める都道府県の割合推移</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_pref_share" /><span>一般公開</span></label></div>
+            <p class="muted">各年の全国ランキング上位校に、各都道府県の学校が何校・何%入っているかを比較します。年度を押すと昇順・降順で並び替えできます。</p>
+          </div>
+          <div class="pref-share-controls">
+            <label>対象
+              <span class="pref-share-topn-input">ベスト <input id="prefShareTopN" type="number" min="1" max="1000" step="1" value="100" inputmode="numeric" aria-label="集計するランキング上位校数" /> 校</span>
+            </label>
+          </div>
+        </div>
+        <p id="prefShareStatus" class="footnote"></p>
+        <div class="table-card pref-share-table-card">
+          <table class="pref-share-table">
+            <thead id="prefShareHead"></thead>
+            <tbody id="prefShareBody"></tbody>
+          </table>
+        </div>
+        <p class="footnote">各年は12月31日時点で集計し、データの最新年だけは最終試合日時点で集計します。セルは「校数 / 割合」です。</p>
+      </div>
+    </section>
+
+    <section id="schools" class="section wrap" data-public-feature="school_details">
+      <div class="section-head schools-head">
+        <div>
+          <p class="eyebrow">SCHOOL PROFILE</p>
+          <div class="title-with-public-toggle"><h2>学校詳細</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_school_details" /><span>一般公開</span></label></div>
+        </div>
+        <div class="school-finder">
+          <label class="school-finder-label" for="schoolSearch">学校を探す</label>
+          <div class="school-search-wrap">
+            <input id="schoolSearch" type="search" placeholder="学校名・都道府県で検索（例：横浜）" autocomplete="off" />
+            <div id="schoolSearchResults" class="school-search-results hidden" aria-live="polite"></div>
+          </div>
+          <!-- 1500未満の学校も検索できるかどうかは、運営者が切り替えられる（public_record_search） -->
+          <p class="school-finder-note" data-public-subfeature="record_search">全校を検索できます。レーティング1500未満の学校は、戦績だけを表示します。</p>
+          <label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_record_search" /><span>1500未満の学校の検索を一般公開</span></label>
+        </div>
+      </div>
+
+      <p id="schoolNotFound" class="school-not-found hidden" role="status"></p>
+
+      <div id="schoolLayout" class="school-layout">
+        <article class="profile-card">
+          <div class="profile-top">
+            <div>
+              <span id="schoolPref" class="tag"></span>
+              <h3 id="schoolName">—</h3>
+              <p id="schoolRecord" class="muted"></p>
+              <a id="schoolPageLink" class="school-page-link hidden" href="#">大会別の成績・よく対戦する相手（学校ページ）</a>
+            </div>
+            <div class="rating-big">
+              <span>レーティング</span>
+              <strong id="schoolRating">—</strong>
+              <small id="schoolRd" class="rating-rd"></small>
+            </div>
+          </div>
+
+          <!-- レーティング1500未満の学校では、順位や推移の代わりにこの説明を出す -->
+          <p class="record-only-note">レーティング1500未満の学校は、レーティングと順位を公開していません。戦績は見られます。</p>
+
+          <div class="stats-row">
+            <div><span>全国順位</span><strong id="schoolRank">—</strong></div>
+            <div><span id="schoolPrefRankLabel">県内順位</span><strong id="schoolPrefRank">—</strong></div>
+            <div><span>1年前の全国順位</span><strong id="schoolPastRank">—</strong></div>
+            <div><span>直近5試合</span><strong id="schoolForm">—</strong></div>
+          </div>
+          <div id="schoolYearRecords" class="year-records"></div>
+
+          <div id="ratingHistoryBlock" class="history-wrap" data-public-subfeature="rating_history">
+            <div class="history-head">
+              <div class="title-with-public-toggle"><h4>レーティング推移</h4><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_rating_history" /><span>一般公開</span></label></div>
+              <div id="historyRange" class="range-buttons" aria-label="レーティング表示期間">
+                <button class="range-btn active" type="button" data-years="1">1年</button>
+                <button class="range-btn" type="button" data-years="3">3年</button>
+                <button class="range-btn" type="button" data-years="5">5年</button>
+                <button class="range-btn" type="button" data-years="newteam">新チーム以降</button>
+                <button class="range-btn" type="button" data-years="all">全期間</button>
+              </div>
+            </div>
+            <div id="historyRangeStatus" class="history-range-status" aria-live="polite"></div>
+            <svg id="historyChart" class="scrub-chart" viewBox="0 0 720 240" role="img" tabindex="0" aria-label="レーティング推移グラフ。左右の矢印キーで試合ごとの値を読めます"></svg>
+            <div id="historyTooltip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
+            <div class="history-chart-legend" aria-label="レーティング推移の凡例">
+              <span><i class="history-legend-normal" aria-hidden="true"></i>試合（右端は現在の値）</span>
+              <span class="history-chart-hint">グラフをなぞると、試合ごとの値が出ます。試合のない間も、ほかの学校の試合で都道府県や地区の水準が動くと少し変わります（<a href="#method-region">くわしく</a>）。</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="matches-card">
+          <div class="matches-head">
+            <div class="title-with-public-toggle"><h3>戦績</h3><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_correction_proposals" /><span>修正提案を一般公開</span></label></div>
+            <select id="matchYearFilter" aria-label="戦績の年度絞り込み">
+              <option value="">全期間</option>
+            </select>
+          </div>
+          <div id="recentMatches" class="recent-matches-scroll" tabindex="0" aria-label="戦績一覧。枠の中をスクロールできます"></div>
+
+          <div id="publicCorrectionProposal" class="public-correction-proposal" data-public-subfeature="correction_proposals">
+            <!-- 送るときだけ開く。開くまでは見出し1行だけにして、戦績の下を短くする -->
+            <details id="publicCorrectionDetails" class="public-correction-details">
+            <summary><span class="public-correction-summary-title">誤りを報告する</span><span class="public-correction-summary-note">学校名の重複・試合結果の誤り</span></summary>
+            <div class="public-correction-head">
+              <p class="muted">誤りの種類を選んで送ってください。確認のうえ反映します。同じ高校の別名は、同じ都道府県の学校どうしで選べます。試合結果の誤りは、登録済みの試合から対象を選びます。</p>
+            </div>
+            <form id="schoolMergeProposalForm" class="school-merge-proposal-form">
+              <label class="proposal-type-field">
+                誤りの種類
+                <select id="schoolMergeProposalType">
+                  <option value="same_school_different_names">同じ高校が別の名前で登録されている</option>
+                  <option value="match_result">試合結果が間違っている</option>
+                </select>
+              </label>
+              <div id="schoolMergeProposalFields" class="school-merge-picker-grid">
+                <div class="school-merge-picker">
+                  <label for="mergeProposalSchoolA">学校A</label>
+                  <div class="school-search-wrap proposal-school-search-wrap">
+                    <input id="mergeProposalSchoolA" type="search" placeholder="学校名を検索" autocomplete="off" />
+                    <div id="mergeProposalSchoolAResults" class="school-search-results hidden" aria-live="polite"></div>
+                  </div>
+                  <div id="mergeProposalSchoolASelected" class="proposal-school-selected muted">未選択</div>
+                </div>
+                <div class="school-merge-picker">
+                  <label for="mergeProposalSchoolB">学校B</label>
+                  <div class="school-search-wrap proposal-school-search-wrap">
+                    <input id="mergeProposalSchoolB" type="search" placeholder="学校名を検索" autocomplete="off" />
+                    <div id="mergeProposalSchoolBResults" class="school-search-results hidden" aria-live="polite"></div>
+                  </div>
+                  <div id="mergeProposalSchoolBSelected" class="proposal-school-selected muted">未選択</div>
+                </div>
+              </div>
+
+              <div id="matchResultProposalFields" class="match-result-proposal-fields hidden">
+                <label class="proposal-match-search-field">
+                  対象試合
+                  <div class="school-search-wrap proposal-match-search-wrap">
+                    <input id="resultProposalMatchSearch" type="search" placeholder="日付・大会名・学校名で検索" autocomplete="off" />
+                    <div id="resultProposalMatchResults" class="school-search-results hidden" aria-live="polite"></div>
+                  </div>
+                </label>
+                <div id="resultProposalMatchSelected" class="proposal-school-selected muted">未選択</div>
+                <div class="result-score-grid">
+                  <label>A校の正しい得点<input id="resultProposalScoreA" type="number" min="0" step="1" /></label>
+                  <label>B校の正しい得点<input id="resultProposalScoreB" type="number" min="0" step="1" /></label>
+                </div>
+                <label>出典URL（任意）<input id="resultProposalSourceUrl" type="url" placeholder="https://..." /></label>
+                <label>補足（任意）<textarea id="resultProposalComment" rows="3" placeholder="どこが誤っているか、確認できる情報など"></textarea></label>
+              </div>
+
+              <div class="form-actions proposal-submit-actions">
+                <button id="schoolMergeProposalSubmit" class="btn primary small" type="submit" disabled>この2校を同一校として提案</button>
+                <button id="schoolMergeProposalClear" class="btn secondary small" type="button">選択をクリア</button>
+              </div>
+              <p id="schoolMergeProposalMessage" class="form-message" aria-live="polite"></p>
+            </form>
+            </details>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="rank-compare" class="section section-alt" data-public-feature="rank_compare">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">RANK HISTORY</p>
+            <div class="title-with-public-toggle"><h2>順位推移の比較</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_rank_compare" /><span>一般公開</span></label></div>
+          </div>
+          <p class="section-copy">選んだ学校（最大10校）の全国順位を、月ごとに比べます。レーティング1500以上の学校から選べます。</p>
+        </div>
+
+        <div class="rank-compare-card is-empty">
+          <div class="rank-compare-search-row">
+            <div class="school-search-wrap rank-compare-search-wrap">
+              <input id="rankCompareSearch" type="search" placeholder="学校名・地域名で検索して追加" aria-label="順位を比べる学校を検索" autocomplete="off" />
+              <div id="rankCompareSearchResults" class="school-search-results hidden" aria-live="polite"></div>
+            </div>
+            <button id="rankCompareAddTop" class="btn secondary small" type="button">全国上位5校を追加</button>
+          </div>
+          <!-- 選んだ学校の一覧が、グラフの凡例を兼ねる -->
+          <div id="rankCompareSelected" class="rank-compare-selected" aria-live="polite"></div>
+          <div class="rank-compare-toolbar">
+            <div id="rankCompareRange" class="range-buttons" role="group" aria-label="順位推移の表示期間">
+              <button class="range-btn" type="button" data-range="1">1年</button>
+              <button class="range-btn active" type="button" data-range="3">3年</button>
+              <button class="range-btn" type="button" data-range="5">5年</button>
+              <button class="range-btn" type="button" data-range="all">全期間</button>
+            </div>
+            <div class="rank-compare-date-range" role="group" aria-label="順位推移の期間を日付で指定">
+              <input id="rankCompareStartDate" type="date" aria-label="開始日" />
+              <span class="rank-date-separator">〜</span>
+              <input id="rankCompareEndDate" type="date" aria-label="終了日" />
+            </div>
+          </div>
+          <p id="rankCompareStatus" class="history-range-status" aria-live="polite"></p>
+          <div class="rank-chart-box">
+            <svg id="rankCompareChart" class="scrub-chart" viewBox="0 0 900 360" role="img" tabindex="0" aria-label="学校別の順位推移グラフ。左右の矢印キーで月ごとの順位を読めます"></svg>
+          </div>
+          <div id="rankCompareTooltip" class="chart-tooltip hidden" role="status" aria-live="polite"></div>
+          <details id="rankCompareTableDetails" class="rank-compare-table">
+            <summary>順位を表で見る</summary>
+            <div class="table-card"><table id="rankCompareTable"></table></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="simulator" class="section section-alt" data-public-feature="simulator">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">MATCH SIMULATOR</p>
+            <div class="title-with-public-toggle"><h2>試合シミュレーター</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_simulator" /><span>一般公開</span></label></div>
+          </div>
+          <p class="section-copy">
+            2校を選ぶと、勝つ確率の目安と、試合の結果ごとのレーティングの変化、過去の対戦成績が出ます。
+          </p>
+        </div>
+
+        <div class="sim-card">
+          <div class="sim-sides">
+            <fieldset class="sim-side">
+              <legend>学校A</legend>
+              <div class="school-search-wrap">
+                <input id="simSchoolA" type="search" placeholder="学校名で検索（例：横浜）" aria-label="学校Aを学校名で検索" autocomplete="off" />
+                <div id="simSchoolAResults" class="school-search-results hidden" aria-live="polite"></div>
+              </div>
+              <label class="sim-rating">レーティング <input id="ratingA" type="number" value="1800" min="500" max="3000" step="0.1" inputmode="decimal" /></label>
+            </fieldset>
+            <fieldset class="sim-side">
+              <legend>学校B</legend>
+              <div class="school-search-wrap">
+                <input id="simSchoolB" type="search" placeholder="学校名で検索" aria-label="学校Bを学校名で検索" autocomplete="off" />
+                <div id="simSchoolBResults" class="school-search-results hidden" aria-live="polite"></div>
+              </div>
+              <label class="sim-rating">レーティング <input id="ratingB" type="number" value="1700" min="500" max="3000" step="0.1" inputmode="decimal" /></label>
+            </fieldset>
+          </div>
+          <div class="sim-options">
+            <p class="sim-picker-note">学校を選ぶと現在のレーティングが入ります（1500以上の学校）。数値を書き換えて試すこともできます。</p>
+          </div>
+          <div id="simResult" class="sim-result"></div>
+          <div id="simHeadToHead" class="sim-h2h hidden" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="method" class="section section-alt" data-public-feature="methodology">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">METHODOLOGY</p>
+            <div class="title-with-public-toggle"><h2>レーティングの計算方法</h2><label class="admin-public-toggle hidden"><input type="checkbox" data-setting="public_methodology" /><span>一般公開</span></label></div>
+          </div>
+          <p class="section-copy">試合の結果だけを使い、1試合ごとに両校のレーティングを動かしています。チェスなどで使われる Glicko（グリコ）方式をもとにしています。</p>
+        </div>
+
+        <div class="method-main">
+          <div>
+            <h3>1試合で動く大きさは、3つで決まる</h3>
+            <dl class="method-factors">
+              <div><dt>試合の結果</dt><dd>勝てば上がり、負ければ下がります。引き分けは、レーティングの低いほうが上がります。</dd></div>
+              <div><dt>相手との差</dt><dd>格上に勝つほど大きく上がり、格下に負けるほど大きく下がります。</dd></div>
+              <div><dt>誤差の目安</dt><dd>試合の少ない学校や新チームは、いまの力がまだはっきりしないので、1試合で大きく動きます。試合を重ねるほど、動きは小さくなります。</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h3>動き方の例</h3>
+            <table class="method-table">
+              <thead><tr><th>相手と比べて</th><th>勝つ確率</th><th>勝つと</th><th>負けると</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">400高い</th><td>89%</td><td>+5</td><td>−48</td></tr>
+                <tr><th scope="row">200高い</th><td>74%</td><td>+13</td><td>−39</td></tr>
+                <tr><th scope="row">同じ</th><td>50%</td><td>+26</td><td>−26</td></tr>
+                <tr><th scope="row">200低い</th><td>26%</td><td>+39</td><td>−13</td></tr>
+                <tr><th scope="row">400低い</th><td>11%</td><td>+48</td><td>−5</td></tr>
+              </tbody>
+            </table>
+            <p class="footnote">両校の誤差の目安が ±100 のとき。<span data-public-feature-nav="simulator">2校を選んで試すには、<a href="#simulator">シミュレーター</a>を使ってください。</span></p>
+          </div>
+        </div>
+
+        <h3 class="method-qa-title">よくある質問</h3>
+        <div class="method-qa">
+          <details id="method-accuracy">
+            <summary>どのくらい当たりますか？</summary>
+            <p>2024年7月から2026年11月までの約3万1,700試合を、それぞれ試合の前の数字だけで予想すると、レーティングが上の学校が77%の試合で勝っていました。地区大会や甲子園など、都道府県をまたぐ試合だけなら68%です。</p>
+          </details>
+          <details id="method-newteam">
+            <summary>3年生が引退すると、レーティングはどうなりますか？</summary>
+            <p>そのまま引き継ぎます。ただ、前のチームの成績がどこまで当てはまるか分からないので、誤差の目安を広げて（±100 の学校なら ±128）、秋からの試合で大きく動くようにします。互角の相手との1試合で動く大きさは、新チームの1試合目が平均で約50、11試合目からは約22です。</p>
+            <p>前のチームの評価が占める割合は、5試合で約6割、20試合で約3割まで下がります。秋に早く負けて試合が少ないと、前のチームの評価が多く残ります。</p>
+            <p>切り替えは、各校の夏の大会の最後の試合の後に行います。</p>
+          </details>
+          <details id="method-region">
+            <summary>都道府県のレベルの差は、どう考えていますか？</summary>
+            <p>同じ都道府県の中の試合だけでは、都道府県どうしの差は分かりません。そこで、レーティングを「1500 + 学校の力 + 都道府県の水準 + 地区の水準」と考えて、都道府県をまたぐ試合の結果を、学校だけでなく都道府県や地区の水準にも反映しています。試合のない日でも、同じ地域のほかの学校の結果で、レーティングが少し動くことがあります。</p>
+            <p>都道府県をまたぐ試合は全体の約2%しかないので、見積もりが外れたまま残らないように、毎年秋の初めに、都道府県ごとの上位8校の平均を全国の平均へ1割だけ近づけます。都道府県の全校を同じだけ動かすので、県内の順位は変わりません。</p>
+            <p>この水準は全校をまとめて動かすための補正の値で、強い順には並びません。都道府県や地区の強さは、上位校のレーティングの平均で比べています（<a href="strength/">強さランキング</a>）。</p>
+          </details>
+          <details id="method-margin">
+            <summary>点差や、大会の大きさは関係ありますか？</summary>
+            <p>どちらも使っていません。1点差でも10点差でも、地方大会でも甲子園でも、同じ1勝です。甲子園で大きく上がるのは、レーティングの高い相手に勝つためです。</p>
+          </details>
+          <details id="method-limit">
+            <summary>勝ち続けると、どこまでも上がりますか？</summary>
+            <p>相手との差が開くほど、勝っても増えなくなり、負けると大きく減ります。上限は決めていませんが、実際には、負けた試合で下がって落ち着きます。</p>
+            <p>ただ、強い学校と弱い学校の差は、年々少しずつ広がっています。何年も離れたチームを比べるときは、数字の差をそのまま力の差と見ないでください。</p>
+          </details>
+          <details id="method-unrated">
+            <summary>レーティングに数えない試合はありますか？</summary>
+            <p>国民スポーツ大会（旧・国民体育大会）は、戦績に載せるだけで、レーティングには数えません。3年生を中心とした夏のチームで出る学校が多く、その結果が、すでに始まっている新チームの評価に混ざってしまうためです。</p>
+          </details>
+          <details id="method-initial">
+            <summary>合同チームや新しい学校は、いくつから始まりますか？</summary>
+            <p>はじめのレーティングは、1500に都道府県と地区の水準を足した値です。合同チームはそれより500低く、2018年7月以降にはじめて記録に出てきた学校は400低い値から始めます。1500からだと、実際の成績よりずっと強く見てしまうためです（合同チームがはじめての試合に勝った割合は15%でした）。</p>
+            <p>低いまま固定されるわけではありません。誤差の目安がいちばん大きい状態（±350）から始まるので、勝てば大きく上がります。</p>
+          </details>
+          <details id="method-listing">
+            <summary>レーティング1500未満の学校は、なぜ載っていないのですか？</summary>
+            <p>1500は、この1年に試合をした学校の平均にあたる値です（毎年秋の初めにそろえます）。ランキングと順位は、1500以上の学校だけを載せています。<span data-public-feature-nav="school_details">1500未満の学校の戦績は、「<a href="#schools">学校を探す</a>」から見られます。</span></p>
+          </details>
+          <details id="method-correction">
+            <summary>試合結果を訂正したときは、どうなりますか？</summary>
+            <p>全試合を最初から計算し直します。登録漏れの試合を足したときも同じです。そのため、過去のレーティングや順位も、後から少し変わることがあります。</p>
+          </details>
+          <details id="method-formula">
+            <summary>計算式を知りたい</summary>
+            <p>計算では、誤差の目安を RD と呼びます。本当の力は、約7割の見込みで「レーティング ± RD」の範囲にあります。RD は最大350で、試合をするほど小さくなります。</p>
+            <div class="formula">試合の後：R' = R + K × (W − E)</div>
+            <p>W は結果（勝ち1、引き分け0.5、負け0）、E は両校のレーティングと RD から求めた予想（0〜1）、K は RD で決まる幅です。都道府県をまたぐ試合では、動いた分を、学校・都道府県・地区のそれぞれの RD の大きさに応じて分けます。</p>
+            <div class="formula">新チーム：RD' = √(RD<sup>2</sup> + 80<sup>2</sup>)</div>
+            <div class="formula">勝つ確率 = 1 / (1 + 10<sup>−g × D/400</sup>)</div>
+            <p>D は「自校 − 相手」のレーティングの差、g は両校の RD で決まる0〜1の数です。RD が大きいほど、確率は五分に近づきます。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" class="section wrap">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">ABOUT</p>
+          <h2>このサイトについて</h2>
+        </div>
+      </div>
+      <div class="method-grid">
+        <article class="method-card">
+          <h3>収録データ</h3>
+          <p>2018年春以降の全国の高校野球公式戦（都道府県大会・地区大会・甲子園・明治神宮大会・国民スポーツ大会）の全試合の登録を目指して、各大会の公開結果をもとに登録しています。一部に登録漏れがあり、気づいたものから追加しています。</p>
+        </article>
+        <article class="method-card">
+          <h3>レーティングについて</h3>
+          <p>レーティングは、試合結果だけから計算した実力の目安です。選手の情報や練習試合は使っていません。公式な評価・順位ではなく、本サイトが独自に計算したものです。</p>
+        </article>
+        <article class="method-card">
+          <h3>誤りを見つけたら</h3>
+          <p>学校名の重複や試合結果の誤りは、学校詳細の戦績の下にある「誤りを報告する」から送ってください。確認のうえ反映します。</p>
+        </article>
+        <article class="method-card">
+          <h3>免責事項</h3>
+          <p>掲載内容の正確性には注意していますが、誤りが含まれる可能性があります。本サイトの情報の利用によって生じたいかなる損害についても責任を負いかねます。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="admin" class="section wrap operator-section operator-hidden">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">SITE OPERATOR</p>
+          <h2>運営者ログイン・管理</h2>
+        </div>
+        <p class="section-copy">
+          ここから先はサイト運営者専用です。試合の登録・修正・削除や各種設定には管理者ログインが必要です。
+        </p>
+      </div>
+
+      <div id="adminUnavailable" class="panel hidden"></div>
+
+      <div id="loginPanel" class="panel">
+        <h3>管理者ログイン</h3>
+        <form id="loginForm" class="form-grid compact">
+          <label>
+            メールアドレス
+            <input id="loginEmail" type="email" autocomplete="username" required />
+          </label>
+          <label>
+            パスワード
+            <input id="loginPassword" type="password" autocomplete="current-password" required />
+          </label>
+          <div class="form-actions span-2">
+            <button class="btn primary" type="submit">ログイン</button>
+            <button id="showResetButton" class="btn secondary" type="button">パスワードを忘れた場合</button>
+          </div>
+        </form>
+        <p id="loginMessage" class="form-message" aria-live="polite"></p>
+      </div>
+
+      <div id="resetRequestPanel" class="panel hidden">
+        <h3>パスワード再設定メールを送る</h3>
+        <p class="muted">
+          登録済みの管理者メールアドレスを入力してください。
+          メール内のリンクからこのサイトへ戻ると、新しいパスワードを設定できます。
+        </p>
+        <form id="resetRequestForm" class="form-grid compact">
+          <label class="span-2">
+            メールアドレス
+            <input id="resetEmail" type="email" autocomplete="email" required />
+          </label>
+          <div class="form-actions span-2">
+            <button class="btn primary" type="submit">再設定メールを送信</button>
+            <button id="backToLoginButton" class="btn secondary" type="button">ログインへ戻る</button>
+          </div>
+        </form>
+        <p id="resetRequestMessage" class="form-message" aria-live="polite"></p>
+      </div>
+
+      <div id="passwordSetupPanel" class="panel hidden">
+        <h3 id="passwordSetupTitle">新しいパスワードを設定</h3>
+        <p id="passwordSetupDescription" class="muted">
+          新しいパスワードを入力してください。
+        </p>
+        <form id="passwordSetupForm" class="form-grid compact">
+          <label>
+            新しいパスワード
+            <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+          </label>
+          <label>
+            新しいパスワード（確認）
+            <input id="newPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required />
+          </label>
+          <div class="form-actions span-2">
+            <button class="btn primary" type="submit">パスワードを保存</button>
+          </div>
+        </form>
+        <p id="passwordSetupMessage" class="form-message" aria-live="polite"></p>
+      </div>
+
+      <div id="adminPanel" class="hidden">
+        <div class="admin-bar">
+          <div>
+            <strong>ログイン中:</strong>
+            <span id="adminEmail"></span>
+          </div>
+          <button id="logoutButton" class="btn secondary small" type="button">ログアウト</button>
+        </div>
+
+        <article class="panel rating-cache-panel">
+          <h3>レーティングの更新</h3>
+          <p class="muted">この画面で試合を登録・修正・削除したときは、レーティングは自動で計算し直されるので、①を押す必要はありません。その日の登録が終わったら、②だけ押してください。</p>
+          <ol class="update-steps">
+            <li>
+              <h4>① 全試合から再計算して更新</h4>
+              <p class="muted">次のときに押します：CSV で試合を取り込んだとき／データベースの学校名・大会名の辞書を直接変えたとき／計算方法が変わったとき。</p>
+              <button id="ratingCacheRebuildButton" class="btn primary" type="button">全試合から再計算して更新</button>
+              <p id="ratingCacheAdminStatus" class="form-message" aria-live="polite">状態を確認中…</p>
+            </li>
+            <li>
+              <h4>② 全ページを作り直す</h4>
+              <p class="muted">学校・都道府県・強さ・記録などのページと、トップページの学校詳細のグラフが新しくなります。自動でも作り直されますが、数時間かかることがあります。</p>
+              <a class="btn secondary" href="https://github.com/koukouyakyu/kokoyakyu-rating/actions/workflows/pages.yml" target="_blank" rel="noopener">GitHub を開く</a>
+              <p class="muted settings-help">緑の「Run workflow」を押して、開いた枠の中の「Run workflow」をもう一度押してください。3分ほどで反映されます（ボタンが出ないときは、GitHub にサインインしてください）。</p>
+            </li>
+          </ol>
+        </article>
+
+        <article class="panel">
+          <h3 id="matchFormTitle">試合を登録</h3>
+          <form id="matchForm" class="form-grid">
+            <input id="editingMatchId" type="hidden" />
+
+            <label>
+              試合日
+              <input id="matchDate" type="date" required />
+            </label>
+
+            <label>
+              大会名
+              <input id="tournament" type="text" placeholder="例：2026年夏 甲子園" required />
+            </label>
+
+            <label>
+              大会区分（11種類のタグ）
+              <select id="tournamentType" required>
+                <option value="">選択してください</option>
+                <option value="autumn_qualifier">秋季大会予選</option>
+                <option value="autumn_regional">秋季大会地区大会</option>
+                <option value="meiji_jingu">明治神宮大会</option>
+                <option value="spring_koshien_early">春の甲子園 1回戦〜準々決勝</option>
+                <option value="spring_koshien_final">春の甲子園 準決勝・決勝</option>
+                <option value="spring_qualifier">春季大会予選</option>
+                <option value="spring_regional">春季大会地区大会</option>
+                <option value="summer_qualifier">夏の甲子園予選</option>
+                <option value="summer_main_early">夏の甲子園本戦 1回戦〜準々決勝</option>
+                <option value="summer_main_final">夏の甲子園本戦 準決勝・決勝</option>
+                <option value="kokuspo">国民スポーツ大会（レーティングには数えない）</option>
+              </select>
+            </label>
+
+            <label>
+              ラウンド・節
+              <input id="stage" type="text" placeholder="例：3回戦" />
+            </label>
+
+            <label>
+              A校
+              <input id="teamA" type="text" required />
+            </label>
+
+            <label>
+              A校 都道府県
+              <input id="prefA" type="text" placeholder="例：大阪" required />
+            </label>
+
+            <label>
+              A校 得点
+              <input id="scoreA" type="number" min="0" required />
+            </label>
+
+            <label>
+              B校
+              <input id="teamB" type="text" required />
+            </label>
+
+            <label>
+              B校 都道府県
+              <input id="prefB" type="text" placeholder="例：大阪" required />
+            </label>
+
+            <label>
+              B校 得点
+              <input id="scoreB" type="number" min="0" required />
+            </label>
+
+            <label class="span-2">
+              出典URL（任意）
+              <input id="sourceUrl" type="url" placeholder="https://..." />
+            </label>
+
+            <div class="form-actions span-2">
+              <button id="saveMatchButton" class="btn primary" type="submit">試合を登録</button>
+              <button id="cancelEditButton" class="btn secondary hidden" type="button">編集をキャンセル</button>
+            </div>
+          </form>
+          <p id="matchFormMessage" class="form-message" aria-live="polite"></p>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>一般からの修正提案</h3>
+            <button id="reloadProposalsButton" class="btn secondary small" type="button">提案を再読み込み</button>
+          </div>
+          <div id="proposalAdminList" class="proposal-admin-list">
+            <div class="empty">提案はありません。</div>
+          </div>
+        </article>
+
+        <article class="panel admin-matches">
+          <div class="panel-head">
+            <h3>登録済み試合</h3>
+            <div class="panel-head-actions">
+              <span id="duplicateStatus" class="muted" aria-live="polite"></span>
+              <button id="duplicateScanButton" class="btn secondary small" type="button">重複試合を検知</button>
+              <button id="normalizeTournamentButton" class="btn secondary small" type="button">大会名の表記揺れを修正</button>
+              <button id="reloadButton" class="btn secondary small" type="button">再読み込み</button>
+            </div>
+          </div>
+          <div class="admin-tools-status"><span id="normalizeTournamentStatus" class="muted" aria-live="polite"></span></div>
+          <div class="duplicate-merge-panel">
+            <div class="duplicate-merge-head"><strong>重複候補の統合</strong><div class="duplicate-bulk-actions"><label class="duplicate-select-all"><input id="duplicateSelectAll" type="checkbox" disabled /> 候補をすべて選択</label><button id="duplicateMergeButton" class="btn danger small" type="button" disabled>選択した重複を一括統合</button></div></div>
+            <div id="duplicateMergeList" class="duplicate-merge-list"><div class="empty">「重複試合を検知」を押すと候補を確認できます。</div></div>
+          </div>
+          <div class="admin-match-search" aria-label="登録済み試合の検索">
+            <label>
+              キーワード
+              <input id="adminMatchKeyword" type="search" placeholder="例：準決勝、10-3、大阪" autocomplete="off" />
+            </label>
+            <label>
+              日付
+              <input id="adminMatchDate" type="date" />
+            </label>
+            <label>
+              大会名
+              <input id="adminMatchTournament" type="search" placeholder="例：全国高等学校野球選手権" autocomplete="off" />
+            </label>
+            <label>
+              学校名
+              <input id="adminMatchSchool" type="search" placeholder="例：大阪桐蔭" autocomplete="off" />
+            </label>
+            <div class="admin-match-search-actions">
+              <span id="adminMatchSearchStatus" class="muted" aria-live="polite"></span>
+              <button id="adminMatchClear" class="btn secondary small" type="button">検索条件をクリア</button>
+            </div>
+          </div>
+
+          <div class="school-alias-panel" aria-label="学校名の別名辞書">
+            <div class="school-normalize-head">
+              <div>
+                <strong>学校名の別名辞書・自動提案</strong>
+                <p class="muted">同じ学校の名称を何件でも登録し、1つの統一名に揃えます。既存の登録名称もすべて読み込み、候補検出とDB統合は同じ都道府県内だけを対象にします。</p>
+              </div>
+              <button id="aliasRefreshButton" class="btn secondary small" type="button">候補を再検出</button>
+            </div>
+            <div class="school-alias-grid school-alias-multi-grid">
+              <label>都道府県<input id="aliasPref" type="text" placeholder="例：千葉" autocomplete="off" /></label>
+              <div class="alias-names-editor">
+                <div class="alias-names-editor-head"><strong>同じ学校の名称</strong><button id="aliasAddNameButton" class="btn secondary small" type="button">＋名称を追加</button></div>
+                <div id="aliasNamesContainer" class="alias-names-container"></div>
+              </div>
+              <label class="school-alias-canonical">統一名<input id="aliasCanonical" type="text" placeholder="例：専大松戸" autocomplete="off" /></label>
+              <div class="school-normalize-actions">
+                <button id="aliasAddButton" class="btn primary small" type="button">名称辞書に登録</button>
+                <button id="aliasCancelEditButton" class="btn secondary small hidden" type="button">編集をキャンセル</button>
+              </div>
+            </div>
+            <div id="aliasMessage" class="muted school-normalize-status" aria-live="polite"></div>
+            <div class="alias-list-heading alias-unified-heading">
+              <div>
+                <h4>名称辞書・自動提案一覧</h4>
+                <p class="muted">登録した名称と、現在の試合データに一致する候補数を同じ一覧に表示します。</p>
+              </div>
+              <label class="alias-pref-filter">都道府県で絞り込み
+                <select id="aliasListPrefFilter">
+                  <option value="">すべて</option>
+                </select>
+              </label>
+            </div>
+            <div id="aliasList" class="school-alias-list"><div class="empty">登録済み名称辞書はありません。</div></div>
+          </div>
+
+          <div class="tournament-alias-panel" aria-label="大会名の名称辞書">
+            <div class="school-normalize-head">
+              <div>
+                <strong>大会名の名称辞書・統一</strong>
+                <p class="muted">年度ごとに大会名1〜6と統一名を登録できます。登録後は編集・削除・データベース統合ができます。</p>
+              </div>
+              <button id="tournamentAliasRefreshButton" class="btn secondary small" type="button">再読み込み</button>
+            </div>
+            <div class="tournament-alias-grid">
+              <label>年度<input id="tournamentAliasYear" type="number" min="1900" max="2100" step="1" placeholder="例：2026" inputmode="numeric" /></label>
+              <label>大会名1<input id="tournamentAliasName1" type="text" autocomplete="off" /></label>
+              <label>大会名2<input id="tournamentAliasName2" type="text" autocomplete="off" /></label>
+              <label>大会名3<input id="tournamentAliasName3" type="text" autocomplete="off" /></label>
+              <label>大会名4<input id="tournamentAliasName4" type="text" autocomplete="off" /></label>
+              <label>大会名5<input id="tournamentAliasName5" type="text" autocomplete="off" /></label>
+              <label>大会名6<input id="tournamentAliasName6" type="text" autocomplete="off" /></label>
+              <label class="tournament-alias-canonical">統一名<input id="tournamentAliasCanonical" type="text" placeholder="例：第108回全国高等学校野球選手権大会" autocomplete="off" /></label>
+              <div class="school-normalize-actions">
+                <button id="tournamentAliasSaveButton" class="btn primary small" type="button">大会名辞書に登録</button>
+                <button id="tournamentAliasCancelEditButton" class="btn secondary small hidden" type="button">編集をキャンセル</button>
+              </div>
+            </div>
+            <div id="tournamentAliasMessage" class="muted school-normalize-status" aria-live="polite"></div>
+            <div class="tournament-alias-list-head">
+              <h4>登録済み大会名</h4>
+              <label>年度
+                <select id="tournamentAliasYearFilter"><option value="">すべて</option></select>
+              </label>
+            </div>
+            <div id="tournamentAliasList" class="school-alias-list tournament-alias-list"><div class="empty">登録済み大会名はありません。</div></div>
+          </div>
+
+          <div class="school-normalize-panel" aria-label="学校名の表記揺れ一括修正">
+            <div class="school-normalize-head">
+              <div>
+                <strong>学校名の表記揺れを一括修正</strong>
+                <p class="muted">A校・B校の両方を対象に、登録済み試合の学校名をまとめて置換します。実行前に対象を確認できます。</p>
+              </div>
+            </div>
+            <div class="school-normalize-grid">
+              <label>
+                変更前
+                <input id="schoolReplaceFrom" type="text" placeholder="例：智弁" autocomplete="off" />
+              </label>
+              <label>
+                変更後
+                <input id="schoolReplaceTo" type="text" placeholder="例：智辯" autocomplete="off" />
+              </label>
+              <label>
+                置換方法
+                <select id="schoolReplaceMode">
+                  <option value="contains">文字列を置換（例：智弁→智辯）</option>
+                  <option value="exact">学校名が完全一致した場合だけ</option>
+                </select>
+              </label>
+              <div class="school-normalize-actions">
+                <button id="schoolReplacePreviewButton" class="btn secondary small" type="button">対象を確認</button>
+                <button id="schoolReplaceApplyButton" class="btn primary small" type="button" disabled>一括修正</button>
+              </div>
+            </div>
+            <div id="schoolReplaceStatus" class="muted school-normalize-status" aria-live="polite"></div>
+            <div id="schoolReplacePreview" class="school-normalize-preview hidden"></div>
+          </div>
+
+          <div class="table-card admin-matches-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>日付</th>
+                  <th>大会</th>
+                  <th>対戦</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="adminMatchesBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>編集履歴</h3>
+            <button id="reloadHistoryButton" class="btn secondary small" type="button">履歴を再読み込み</button>
+          </div>
+          <p class="muted">試合の編集・削除・重複統合・大会名正規化を記録します。</p>
+          <div id="editHistoryList" class="edit-history-list"><div class="empty">履歴を読み込み中…</div></div>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div class="footer-about"><strong>高校野球レーティング</strong><span>非公式・独自算出の高校野球データ分析サイト</span><span>© 2026</span></div>
+      <nav class="footer-links" aria-label="サイトの一覧">
+        <a href="#ranking" data-public-feature-nav="ranking">ランキング</a>
+        <a href="prefectures/">都道府県別</a>
+        <a href="strength/">都道府県の強さ</a>
+        <a href="senbatsu/">地区別上位校</a>
+        <a href="summer/"><span class="nav-long">夏の甲子園の</span>予想</a>
+        <a href="reviews/">大会の振り返り</a>
+        <a href="records/">記録</a>
+        <a href="#schools" data-public-feature-nav="school_details">学校を探す</a>
+        <a href="#rank-compare" data-public-feature-nav="rank_compare">順位推移</a>
+        <a href="#simulator" data-public-feature-nav="simulator">シミュレーター</a>
+        <a href="#method" data-public-feature-nav="methodology">計算方法</a>
+        <a href="#about">このサイトについて</a>
+        <a href="https://x.com/kokoyakyurating" target="_blank" rel="noopener">X（@kokoyakyurating）</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="menu.js?v=20261230-2"></script>
+  <script src="config.js"></script>
+  <script src="rating-core.js?v=20261230-2"></script>
+  <!-- data-supabase・data-league：ログインや修正提案などで必要になったときだけ、app.js が読み込む。data-supabase-integrity は、外から読み込む部品の中身の指紋（変え方は README の「安全のための決まり」） -->
+  <script src="app.js?v=20261230-2" data-supabase="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" data-supabase-integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" data-league="league.js?v=20261230-2"></script>
+</body>
+</html>

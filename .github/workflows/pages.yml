@@ -1,0 +1,72 @@
+# 高校野球レーティング：サイトの公開
+# ・GitHub にファイルをアップロードしたとき … 必ず作り直して公開
+# ・毎時17分（自動）… Supabase のデータが前回の公開から変わっていたときだけ作り直して公開
+# ・Actions 画面の「Run workflow」ボタンを押したとき … 必ず作り直して公開
+# 管理画面でレーティングを再計算すると、1時間以内に学校別ページなどへ反映されます。
+name: サイトを生成して公開
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+# 権限は、下の作業ごとに要る分だけ渡す
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: データが変わったか確認
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            node build-static.mjs --check
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ページを生成
+        run: node build-static.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: GitHub Pages に公開
+        id: deployment
+        uses: actions/deploy-pages@v4

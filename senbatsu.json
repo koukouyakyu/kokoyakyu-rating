@@ -1,0 +1,8 @@
+{
+  "note": "センバツの勝ち上がり確率のページの元になるファイルです。書き方は README.md と、見本の senbatsu-sample.json を見てください。teams が空のあいだはページを公開しません。",
+  "year": 2027,
+  "teams": [],
+  "bracket": [],
+  "withdrawn": [],
+  "firstMeeting": { "sameRegion": "準々決勝", "samePrefecture": "決勝" }
+}
